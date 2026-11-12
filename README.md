@@ -269,6 +269,15 @@ pytest tests/utils -v         # 运行指定目录
 - **[docs/changelog.md](docs/changelog.md)** — 更新日志与历史提交
 
 ---
+## Star History
+
+<a href="https://www.star-history.com/?repos=zapcoman%2Fdirsearchplus&type=date&legend=top-left">
+ <picture>
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=zapcoman/dirsearchplus&type=date&theme=dark&legend=top-left" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=zapcoman/dirsearchplus&type=date&legend=top-left" />
+   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=zapcoman/dirsearchplus&type=date&legend=top-left" />
+ </picture>
+</a>
 
 ## 🙏 参考项目
 
