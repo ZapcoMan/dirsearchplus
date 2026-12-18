@@ -157,16 +157,14 @@ def parse_custom_headers(header_list):
 def get_dynamic_html_with_selenium(url, custom_headers):
     logger.info("使用Selenium获取动态渲染的HTML...")
     driver_filename = "chromedriver.exe" if sys.platform.startswith('win') else "chromedriver"
-    # 优先从项目根目录解析 chromedriver，其次回退到当前工作目录
+    # 仅从项目根目录解析 chromedriver，避免工作目录中的同名文件被优先加载
     driver_path = os.path.join(_SCRIPT_ROOT, driver_filename)
-    if not os.path.exists(driver_path):
-        driver_path = os.path.join(os.getcwd(), driver_filename)
     if not os.path.exists(driver_path):
         logger.error(f"未找到ChromeDriver: {driver_path}")
         if not sys.platform.startswith('win'): logger.error("在macOS/Linux上, 您可能需要运行: chmod +x chromedriver")
         return None
 
-    # SHA256 完整性校验：chromedriver 被篡改/损坏时中止执行（清单缺失时降级放行）
+    # SHA256 完整性校验：清单缺失或校验不通过时中止（仅显式允许降级时放行）
     try:
         from lib.utils.integrity import verify_binary
     except ImportError:
