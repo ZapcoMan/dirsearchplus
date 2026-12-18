@@ -3,11 +3,13 @@ import sys
 import os
 
 # 添加项目根目录到Python路径
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '.'))
+_PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, _PROJECT_ROOT)
 
 # 创建测试用的 bypass403_url.txt 文件
-os.makedirs('resources', exist_ok=True)
-with open('resources/bypass403_url.txt', 'w') as f:
+_RESOURCES_DIR = os.path.join(_PROJECT_ROOT, 'resources')
+os.makedirs(_RESOURCES_DIR, exist_ok=True)
+with open(os.path.join(_RESOURCES_DIR, 'bypass403_url.txt'), 'w', encoding='utf-8') as f:
     f.write('example.com')
 
 # 导入并调用函数
