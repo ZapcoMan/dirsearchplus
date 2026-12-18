@@ -3,6 +3,26 @@ from optparse import OptionParser, OptionGroup
 from lib.core.settings import VERSION, SCRIPT_PATH, AUTHENTICATION_TYPES
 from lib.utils.file import FileUtils
 
+_TRUE_VALUES = ("yes", "y", "true", "1", "on")
+_FALSE_VALUES = ("no", "n", "false", "0", "off")
+
+
+def _module_toggle(option, opt_str, value, parser):
+    """模块开关回调：新式布尔写法(--bypass)与旧式赋值写法(--bypass yes/no)都兼容。"""
+    flag = True
+    if parser.rargs:
+        nxt = parser.rargs[0]
+        lowered = nxt.lower()
+        if lowered in _TRUE_VALUES:
+            parser.rargs.pop(0)
+            flag = True
+        elif lowered in _FALSE_VALUES:
+            parser.rargs.pop(0)
+            flag = False
+        elif not nxt.startswith("-") and nxt.replace("_", "").replace("-", "").isalnum():
+            parser.error(f"无效的模块开关值: {nxt}（请使用 yes/no，或直接写 {opt_str}）")
+    setattr(parser.values, option.dest, flag)
+
 
 def parse_arguments():
     """
@@ -38,34 +58,42 @@ def parse_arguments():
     mandatory.add_option(
         "-b",
         "--bypass",
-        action="append",
+        action="callback",
+        callback=_module_toggle,
         dest="bypass",
-        metavar="",
-        help="绕过403检测(是/否)",
+        help="启用403绕过检测（兼容旧式: -b yes/no）",
     )
     mandatory.add_option(
         "-j",
         "--jsfind",
-        action="append",
+        action="callback",
+        callback=_module_toggle,
         dest="jsfind",
-        metavar="",
-        help="JS查找(是/否)",
+        help="启用JS信息收集（兼容旧式: -j yes/no）",
     )
     mandatory.add_option(
         "-z",
+        "--fingerprint",
         "--zwsb",
-        action="append",
-        dest="zwsb",
-        metavar="",
-        help="指纹识别(是/否)",
+        action="callback",
+        callback=_module_toggle,
+        dest="fingerprint",
+        help="启用指纹识别（兼容旧式: -z yes/no）",
     )
     mandatory.add_option(
         "-p",
         "--packer-fuzzer",
-        action="append",
+        action="callback",
+        callback=_module_toggle,
         dest="packer_fuzzer",
-        metavar="",
-        help="包混淆扫描(是/否)",
+        help="启用包混淆/Packer-Fuzzer扫描（兼容旧式: -p yes/no）",
+    )
+    mandatory.add_option(
+        "--subfinder",
+        action="callback",
+        callback=_module_toggle,
+        dest="subfinder",
+        help="启用子域名爆破（兼容旧式: --subfinder yes/no）",
     )
     # 在必需参数组中添加新的选项
     mandatory.add_option(
@@ -73,15 +101,15 @@ def parse_arguments():
         "--all",
         action="store_true",
         dest="all_modules",
-        help="启动所有功能模块(bypass, jsfind, zwsb, packer-fuzzer, swagger)",
+        help="启动所有功能模块(bypass, jsfind, fingerprint, packer-fuzzer, subfinder, swagger)",
     )
 
     mandatory.add_option(
         "--swagger",
-        action="append",
+        action="callback",
+        callback=_module_toggle,
         dest="swagger",
-        metavar="",
-        help="Swagger扫描(是/否)",
+        help="启用Swagger扫描（兼容旧式: --swagger yes/no）",
     )
     mandatory.add_option(
         "-l",
@@ -567,6 +595,30 @@ def parse_arguments():
         help="自动切换节点的间隔秒数，默认 30",
     )
 
+    # === 运行时开关组 ===
+    runtime = OptionGroup(parser, "运行时开关")
+    runtime.add_option(
+        "--debug",
+        action="store_true",
+        dest="debug_mode",
+        default=False,
+        help="启用控制台调试日志（也可用环境变量 DIRSEARCHPLUS_DEBUG=1）",
+    )
+    runtime.add_option(
+        "--secure",
+        action="store_true",
+        dest="secure",
+        default=False,
+        help="开启 TLS 证书校验（也可用环境变量 DIRSEARCHPLUS_VERIFY_TLS=1）",
+    )
+    runtime.add_option(
+        "--insecure",
+        action="store_true",
+        dest="insecure",
+        default=False,
+        help="显式关闭 TLS 证书校验（默认行为；也可用环境变量 DIRSEARCHPLUS_INSECURE=1）",
+    )
+
     # === 高级设置组 ===
     advanced = OptionGroup(parser, "高级设置")
     advanced.add_option(
@@ -636,11 +688,25 @@ def parse_arguments():
     parser.add_option_group(request)
     parser.add_option_group(connection)
     parser.add_option_group(clash)
+    parser.add_option_group(runtime)
     parser.add_option_group(advanced)
     parser.add_option_group(view)
     parser.add_option_group(output)
 
+    # 模块开关默认均为关闭（旧式 append + 判 'yes' 的写法已废弃）
+    parser.set_defaults(
+        bypass=False,
+        jsfind=False,
+        fingerprint=False,
+        packer_fuzzer=False,
+        swagger=False,
+        subfinder=False,
+    )
+
     # 解析命令行参数
     options, _ = parser.parse_args()
+
+    if options.secure and options.insecure:
+        parser.error("--secure 与 --insecure 不能同时使用")
 
     return options
