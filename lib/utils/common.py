@@ -1,3 +1,4 @@
+import re
 from ipaddress import IPv4Network, IPv6Network
 from urllib.parse import quote, urljoin
 
@@ -5,6 +6,26 @@ from lib.core.settings import (
     INVALID_CHARS_FOR_WINDOWS_FILENAME, INSECURE_CSV_CHARS,
     INVALID_FILENAME_CHAR_REPLACEMENT, URL_SAFE_CHARS, TEXT_CHARS,
 )
+
+
+def sanitize_text(value):
+    """
+    移除 URL、代理地址或错误信息中的 userinfo 与敏感查询参数值。
+
+    参数:
+        value: 任意待脱敏对象，会被转换为字符串。
+
+    返回:
+        str: 脱敏后的字符串，重复调用结果保持一致。
+    """
+    text = str(value)
+    text = re.sub(r"(?<=//)[^/@\s]+@", "***@", text)
+    text = re.sub(
+        r"(?i)([?&](?:token|password|secret|key|auth|apikey|api_key|access_token|refresh_token)=)[^&#\s]+",
+        r"\1***",
+        text,
+    )
+    return text
 
 
 def safequote(string_):
