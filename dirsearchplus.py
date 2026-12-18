@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 
+import hashlib
 import re
 import time
 from colorama import init, Fore, Style
@@ -33,12 +34,10 @@ from lib.view.terminal import output
 
 init()
 
-# Packer-Fuzzer 仓库地址与克隆引用，降低运行时动态克隆带来的供应链风险：
-# - 默认锁定已知稳定 tag（PACKER_FUZZER_DEFAULT_REF），不再跟踪上游默认分支；
-# - 受控环境可通过环境变量 PACKER_FUZZER_REF 覆盖为其他标签/分支名或提交 SHA。
+# Packer-Fuzzer 供应链固定引用：锁定 v2.0.1 对应的完整提交 SHA，
+# 不再信任可移动的 tag，也不允许环境变量覆盖为任意分支/SHA。
 PACKER_FUZZER_REPO = 'https://github.com/rtcatc/Packer-Fuzzer.git'
-PACKER_FUZZER_DEFAULT_REF = 'v2.0.1'
-PACKER_FUZZER_REF = os.environ.get('PACKER_FUZZER_REF') or PACKER_FUZZER_DEFAULT_REF
+PACKER_FUZZER_COMMIT = '330feb9250468b72f9fbd7d264efcad8cf2e11de'
 
 # 运行时开关(--debug/--secure/--insecure)已统一到 lib/parse/cmdline.py，
 # TLS 校验状态由 lib/core/options.py 写入 settings.VERIFY_TLS
@@ -390,30 +389,30 @@ def packer_fuzzer():
                 packer_fuzzer_dir = os.path.join(packer_fuzzer_base_dir, 'Packer-Fuzzer')
 
                 if not os.path.exists(packer_fuzzer_dir):
-                    is_sha = bool(PACKER_FUZZER_REF) and re.fullmatch(r'[0-9a-fA-F]{7,40}', PACKER_FUZZER_REF)
-                    # 默认已锁定稳定 tag；PACKER_FUZZER_REF 环境变量可覆盖为其他标签/分支/SHA
-                    ref_source = '环境变量指定' if os.environ.get('PACKER_FUZZER_REF') else '默认锁定'
-                    message = f"[{current_time}] 未找到Packer-Fuzzer -- 正在从GitHub克隆(锁定引用: {PACKER_FUZZER_REF}，{ref_source})...！"
+                    message = f"[{current_time}] 未找到Packer-Fuzzer -- 正在从GitHub克隆并锁定提交 {PACKER_FUZZER_COMMIT}...！"
                     print(set_color(message, fore="blue"), end='')
-                    # 确保 lib 目录存在
                     if not os.path.exists(packer_fuzzer_base_dir):
                         os.makedirs(packer_fuzzer_base_dir)
-                    # 浅克隆 Packer-Fuzzer 仓库到 lib 目录
-                    if is_sha:
-                        # 引用为提交SHA：先克隆默认分支，再 fetch 指定提交并 checkout
-                        subprocess.run(['git', 'clone', '--depth', '1', PACKER_FUZZER_REPO],
-                                       cwd=packer_fuzzer_base_dir, check=True)
-                        subprocess.run(['git', 'fetch', '--depth', '1', 'origin', PACKER_FUZZER_REF],
-                                       cwd=packer_fuzzer_dir, check=True)
-                        subprocess.run(['git', 'checkout', 'FETCH_HEAD'],
-                                       cwd=packer_fuzzer_dir, check=True)
-                    else:
-                        # 引用为标签/分支名(或未指定)：直接 --branch 浅克隆
-                        clone_cmd = ['git', 'clone', '--depth', '1']
-                        if PACKER_FUZZER_REF:
-                            clone_cmd += ['--branch', PACKER_FUZZER_REF]
-                        clone_cmd += [PACKER_FUZZER_REPO]
-                        subprocess.run(clone_cmd, cwd=packer_fuzzer_base_dir, check=True)
+                    subprocess.run(['git', 'clone', '--depth', '1', PACKER_FUZZER_REPO],
+                                   cwd=packer_fuzzer_base_dir, check=True)
+                    subprocess.run(['git', 'fetch', '--depth', '1', 'origin', PACKER_FUZZER_COMMIT],
+                                   cwd=packer_fuzzer_dir, check=True)
+                    subprocess.run(['git', 'checkout', PACKER_FUZZER_COMMIT],
+                                   cwd=packer_fuzzer_dir, check=True)
+                else:
+                    # 已存在目录时校验 HEAD，防止执行被切换到其他提交/分支的代码
+                    git_dir = os.path.join(packer_fuzzer_dir, '.git')
+                    if os.path.exists(git_dir):
+                        head = subprocess.run(
+                            ['git', 'rev-parse', 'HEAD'], cwd=packer_fuzzer_dir,
+                            check=True, capture_output=True, text=True
+                        ).stdout.strip()
+                        if head != PACKER_FUZZER_COMMIT:
+                            message = (f"[{current_time}] Packer-Fuzzer HEAD({head}) 与锁定提交"
+                                       f"({PACKER_FUZZER_COMMIT}) 不一致，已中止以避免执行未固定代码")
+                            print(set_color(message, fore="red"), end='')
+                            logger.error(f"Packer-Fuzzer HEAD mismatch: {head} != {PACKER_FUZZER_COMMIT}")
+                            return
 
                 # 完整性校验：确认入口脚本存在，避免执行克隆失败或被篡改的目录
                 entry_script = os.path.join(packer_fuzzer_dir, 'PackerFuzzer.py')
@@ -422,6 +421,12 @@ def packer_fuzzer():
                     print(set_color(message, fore="red"), end='')
                     logger.error(f"Packer-Fuzzer entry not found: {entry_script}")
                     return
+
+                # 上游 Packer-Fuzzer 源码普遍使用 verify=False；此处仅提示风险，不修改第三方代码
+                warning = ("Packer-Fuzzer 上游代码普遍禁用 TLS 证书校验(verify=False)，"
+                           "扫描流量存在被中间人篡改风险；请仅在授权/可控网络中使用")
+                logger.warning(warning)
+                print(set_color(f"[{current_time}] 警告: {warning}", fore="yellow"), end='')
 
                 # 上游仓库未随附 logs/ 目录（被 .gitignore 排除），而运行时会向其中写日志，
                 # 缺失会导致 [Errno 2] 崩溃，故在执行前补建
@@ -461,15 +466,16 @@ def packer_fuzzer():
                 requirements_file = os.path.join(packer_fuzzer_dir, 'requirements.txt')
                 installed_flag = os.path.join(packer_fuzzer_dir, '.installed')
 
-                # 检查是否需要安装依赖
-                need_install = False
-                if not os.path.exists(installed_flag):
-                    # 从未安装过依赖
-                    need_install = True
-                elif os.path.exists(requirements_file) and os.path.exists(installed_flag):
-                    # 检查 requirements.txt 是否比标记文件更新
-                    if os.path.getmtime(requirements_file) > os.path.getmtime(installed_flag):
-                        need_install = True
+                # 使用 requirements.txt 内容哈希判断是否需要安装，避免仅靠时间戳绕过
+                requirements_hash = ''
+                if os.path.isfile(requirements_file):
+                    with open(requirements_file, 'rb') as f:
+                        requirements_hash = hashlib.sha256(f.read()).hexdigest()
+                recorded_hash = ''
+                if os.path.isfile(installed_flag):
+                    with open(installed_flag, 'r') as f:
+                        recorded_hash = f.read().strip()
+                need_install = bool(requirements_hash) and recorded_hash != requirements_hash
 
                 if need_install:
                     # print(Fore.GREEN + "正在项目虚拟环境中安装Packer-Fuzzer依赖..." + Style.RESET_ALL)
@@ -480,9 +486,9 @@ def packer_fuzzer():
                         venv_pip, 'install', '-r', os.path.join(packer_fuzzer_dir, 'requirements.txt')
                     ], cwd=project_root, check=True)
 
-                    # 创建或更新标记文件
+                    # 记录 requirements 内容哈希作为安装标记
                     with open(installed_flag, 'w') as f:
-                        f.write(str(time.time()))
+                        f.write(requirements_hash)
                 else:
                     # print(Fore.GREEN + "Packer-Fuzzer依赖已安装，跳过安装步骤" + Style.RESET_ALL)
                     message = f"\n[{current_time}] Packer-Fuzzer依赖已安装，跳过安装步骤"
