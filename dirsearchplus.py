@@ -27,12 +27,28 @@ from lib.core.installation import (
     DistributionNotFound,
     VersionConflict,
 )
-from lib.core.settings import OPTIONS_FILE, SCRIPT_PATH
+from lib.core.settings import (
+    DEFAULT_BYPASS403_MAX_WORKERS,
+    DEFAULT_SUBFINDER_DICT_FILE,
+    OPTIONS_FILE,
+    SCRIPT_PATH,
+)
 from lib.parse.config import ConfigParser
+from lib.utils.common import sanitize_text
 from lib.view.colors import set_color
 from lib.view.terminal import output
 
 init()
+
+
+def _bypass403_workers():
+    """从配置读取 403 绕过并发数，非法值回退到默认常量。"""
+    try:
+        value = int(options.get("thread_count", DEFAULT_BYPASS403_MAX_WORKERS))
+        return value if value > 0 else DEFAULT_BYPASS403_MAX_WORKERS
+    except (TypeError, ValueError):
+        return DEFAULT_BYPASS403_MAX_WORKERS
+
 
 # Packer-Fuzzer 供应链固定引用：锁定 v2.0.1 对应的完整提交 SHA，
 # 不再信任可移动的 tag，也不允许环境变量覆盖为任意分支/SHA。
@@ -102,7 +118,7 @@ def bypass():
     # 使用优化版本处理
     try:
         argument = Arguments(bypass403_url, None, None, None)
-        program = Program(argument.return_urls(), paths_to_process, max_workers=20)
+        program = Program(argument.return_urls(), paths_to_process, max_workers=_bypass403_workers())
         program.initialise()
     except Exception as e:
         print(f"bypass处理出错: {e}")
@@ -186,11 +202,11 @@ def run_bypass403():
                 argument = Arguments(None, None, None, None)
                 argument.urls = js_urls
                 argument.dirs = js_paths
-                program = Program(argument.return_urls(), argument.return_dirs(), max_workers=20)
+                program = Program(argument.return_urls(), argument.return_dirs(), max_workers=_bypass403_workers())
                 program.initialise()
 
         except Exception as e:
-            print(f"处理jsfind403list.txt时出错: {str(e)}")
+            print(f"处理jsfind403list.txt时出错: {sanitize_text(e)}")
 
     pass403_qc()
 
@@ -391,7 +407,7 @@ def packer_fuzzer():
 
             if url:
                 # print(f"扫描URL: {url}")
-                message = f"\n[{current_time}] 扫描URL: {url}"
+                message = f"\n[{current_time}] 扫描URL: {sanitize_text(url)}"
                 print(set_color(message, fore="blue"), end='')
                 # 检查是否已经安装了 Packer-Fuzzer
                 # 更新路径为 script/Packer-Fuzzer
@@ -403,26 +419,25 @@ def packer_fuzzer():
                     print(set_color(message, fore="blue"), end='')
                     if not os.path.exists(packer_fuzzer_base_dir):
                         os.makedirs(packer_fuzzer_base_dir)
-                    subprocess.run(['git', 'clone', '--depth', '1', PACKER_FUZZER_REPO],
+                    # 完整克隆后再检出固定提交，避免浅克隆无法拉取指定 SHA
+                    subprocess.run(['git', 'clone', PACKER_FUZZER_REPO],
                                    cwd=packer_fuzzer_base_dir, check=True)
-                    subprocess.run(['git', 'fetch', '--depth', '1', 'origin', PACKER_FUZZER_COMMIT],
-                                   cwd=packer_fuzzer_dir, check=True)
                     subprocess.run(['git', 'checkout', PACKER_FUZZER_COMMIT],
                                    cwd=packer_fuzzer_dir, check=True)
-                else:
-                    # 已存在目录时校验 HEAD，防止执行被切换到其他提交/分支的代码
-                    git_dir = os.path.join(packer_fuzzer_dir, '.git')
-                    if os.path.exists(git_dir):
-                        head = subprocess.run(
-                            ['git', 'rev-parse', 'HEAD'], cwd=packer_fuzzer_dir,
-                            check=True, capture_output=True, text=True
-                        ).stdout.strip()
-                        if head != PACKER_FUZZER_COMMIT:
-                            message = (f"[{current_time}] Packer-Fuzzer HEAD({head}) 与锁定提交"
-                                       f"({PACKER_FUZZER_COMMIT}) 不一致，已中止以避免执行未固定代码")
-                            print(set_color(message, fore="red"), end='')
-                            logger.error(f"Packer-Fuzzer HEAD mismatch: {head} != {PACKER_FUZZER_COMMIT}")
-                            return
+
+                # 对 Git 工作副本校验 HEAD，防止执行被切换到其他提交/分支的代码
+                git_dir = os.path.join(packer_fuzzer_dir, '.git')
+                if os.path.exists(git_dir):
+                    head = subprocess.run(
+                        ['git', 'rev-parse', 'HEAD'], cwd=packer_fuzzer_dir,
+                        check=True, capture_output=True, text=True
+                    ).stdout.strip()
+                    if head != PACKER_FUZZER_COMMIT:
+                        message = (f"[{current_time}] Packer-Fuzzer HEAD({head}) 与锁定提交"
+                                   f"({PACKER_FUZZER_COMMIT}) 不一致，已中止以避免执行未固定代码")
+                        print(set_color(message, fore="red"), end='')
+                        logger.error(f"Packer-Fuzzer HEAD mismatch: {head} != {PACKER_FUZZER_COMMIT}")
+                        return
 
                 # 完整性校验：确认入口脚本存在，避免执行克隆失败或被篡改的目录
                 entry_script = os.path.join(packer_fuzzer_dir, 'PackerFuzzer.py')
@@ -546,7 +561,7 @@ def packer_fuzzer():
                 message = f"\n[{current_time}] Packer-Fuzzer扫描结果:"
                 print(set_color(message, fore="green"), end='')
                 # print(f"[{current_time}]"+ result.stdout)
-                message = f"\n[{current_time}]" + result.stdout + ""
+                message = f"\n[{current_time}]" + sanitize_text(result.stdout)
                 print(set_color(message, fore="green"), end='')
 
                 if result.stderr:
@@ -555,7 +570,7 @@ def packer_fuzzer():
                     message = f"\n[{current_time}] Packer-Fuzzer"
                     print(set_color(message, fore="yellow"), end='')
 
-                    print(set_color(f"\n[{current_time}]" + result.stderr, fore="green"), end='')
+                    print(set_color(f"\n[{current_time}]" + sanitize_text(result.stderr), fore="green"), end='')
                     # print(result.stderr)
             else:
                 # print(Fore.RED + "resources/bypass403_url.txt中未找到URL" + Style.RESET_ALL)
@@ -566,9 +581,9 @@ def packer_fuzzer():
             print(set_color(message, fore="red"), end='')
             # print(Fore.RED + "未找到resources/bypass403_url.txt" + Style.RESET_ALL)
     except Exception as e:
-        message = f"[{current_time}] Packer-Fuzzer扫描期间出错: {str(e)}"
+        message = f"[{current_time}] Packer-Fuzzer扫描期间出错: {sanitize_text(e)}"
         print(set_color(message, fore="red"), end='')
-        # print(Fore.RED + f"Packer-Fuzzer扫描期间出错: {str(e)}" + Style.RESET_ALL)
+        # print(Fore.RED + f"Packer-Fuzzer扫描期间出错: {sanitize_text(e)}" + Style.RESET_ALL)
 
 
 def subfinder_scan():
@@ -593,6 +608,7 @@ def subfinder_scan():
                 url = f.read().strip()
 
             if url:
+                safe_url = sanitize_text(url)
                 url = url.replace("https://", "").replace("http://", "")
                 url = url.rstrip("/")
                 # 回环/纯IP目标（含端口）做子域名枚举无意义，且其在线API查询在受限网络下会长时间挂起，直接跳过
@@ -600,10 +616,10 @@ def subfinder_scan():
                 _host = urlparse(url if "//" in url else f"http://{url}").hostname or ""
                 if _host == "localhost" or (_host and _host.replace(".", "").isdigit()):
                     current_time = time.strftime("%H:%M:%S")
-                    message = f"[{current_time}] 目标 {url} 为回环/IP地址，跳过子域名扫描"
+                    message = f"[{current_time}] 目标 {safe_url} 为回环/IP地址，跳过子域名扫描"
                     print(set_color(message, fore="yellow"))
                     return
-                message = f"[{current_time}]扫描目标: {url}"
+                message = f"[{current_time}]扫描目标: {safe_url}"
                 print(set_color(message, fore="blue"))
                 # 导入并调用 subfinder 模块
                 from lib.subfinderX.subfinder import run_subfinder
@@ -612,7 +628,7 @@ def subfinder_scan():
                 run_subfinder(
                     domain=url,
                     deep=5,
-                    dict_file="test.txt",
+                    dict_file=DEFAULT_SUBFINDER_DICT_FILE,
                     enable_http=True,
                     random_check=True
                 )
@@ -631,7 +647,7 @@ def subfinder_scan():
             
     except Exception as e:
         current_time = time.strftime("%H:%M:%S")
-        message = f"[{current_time}] SubFinder扫描期间出错: {str(e)}"
+        message = f"[{current_time}] SubFinder扫描期间出错: {sanitize_text(e)}"
         print(set_color(message, fore="red"))
 
 
