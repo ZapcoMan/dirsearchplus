@@ -4,14 +4,15 @@ import time
 from urllib.parse import urlparse
 from bs4 import BeautifulSoup
 
-urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
-
 from concurrent.futures import ThreadPoolExecutor
 
 from lib.view.terminal import output
 from lib.view.colors import set_color
 from lib.core.logger import logger
 from lib.core import settings
+
+if not settings.VERIFY_TLS:
+    urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 # 从单独的文件导入敏感信息正则表达式模式
 from lib.core.sensitive_patterns import SENSITIVE_PATTERNS
@@ -236,11 +237,9 @@ def find_by_url(url, js = False):
         list: 提取到的URL列表
     """
     if js == False:
-        try:
-            pass
-            #print("url:" + url)
-        except:
-            print("Please specify a URL like https://www.baidu.com")
+        if not url:
+            output.error("Please specify a URL like https://www.baidu.com")
+            return None
         html_raw = Extract_html(url)
         if html_raw == None:
             current_time = time.strftime("%H:%M:%S")
