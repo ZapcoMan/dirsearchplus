@@ -106,7 +106,7 @@ python dirsearchplus.py -u https://target.com -a -r --deep-recursive \
 | `--debug` 或 `DIRSEARCHPLUS_DEBUG=1` | 启用控制台调试日志（将内部 logger 输出到终端），便于定位各阶段错误 |
 | `--secure` 或 `DIRSEARCHPLUS_VERIFY_TLS=1` | 开启 TLS 证书校验，对全部扫描请求生效（主扫描引擎、403 绕过、Swagger 等统一跟随） |
 | `--insecure` 或 `DIRSEARCHPLUS_INSECURE=1` | 显式关闭 TLS 证书校验（即扫描器默认行为，便于测试自签名/异常证书站点）；与 `--secure` 互斥，同时传入会报错 |
-| `PACKER_FUZZER_REF` | 锁定 Packer-Fuzzer 运行时克隆所使用的标签/分支名或提交 SHA，降低动态克隆的供应链风险 |
+| `PACKER_FUZZER_REF` | 覆盖 Packer-Fuzzer 克隆引用（标签/分支名或提交 SHA）。**默认已锁定稳定 tag `v2.0.1`**，不跟踪上游默认分支；仅在需要切换版本时设置 |
 
 > **TLS 校验默认关闭**（便于安全测试场景）。若你的测试不需要绕过证书，推荐加上 `--secure` 提升安全性。
 
@@ -116,8 +116,8 @@ python dirsearchplus.py -u "https://www.example.com/" -a --debug --secure
 ```
 
 ```powershell
-# 锁定 Packer-Fuzzer 版本后再启用该模块
-$env:PACKER_FUZZER_REF="v2.0"; python dirsearchplus.py -u "https://www.example.com/" -p
+# 切换 Packer-Fuzzer 到指定版本后再启用该模块（默认已锁定 v2.0.1，无需设置）
+$env:PACKER_FUZZER_REF="v1.4.8"; python dirsearchplus.py -u "https://www.example.com/" -p
 ```
 
 ---
