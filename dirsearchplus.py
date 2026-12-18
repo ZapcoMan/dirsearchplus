@@ -33,10 +33,12 @@ from lib.view.terminal import output
 
 init()
 
-# Packer-Fuzzer 仓库地址与可选的固定引用(需为标签/分支名)，通过环境变量 PACKER_FUZZER_REF 指定，
-# 便于在受控环境中锁定来源、降低运行时动态克隆带来的供应链风险
+# Packer-Fuzzer 仓库地址与克隆引用，降低运行时动态克隆带来的供应链风险：
+# - 默认锁定已知稳定 tag（PACKER_FUZZER_DEFAULT_REF），不再跟踪上游默认分支；
+# - 受控环境可通过环境变量 PACKER_FUZZER_REF 覆盖为其他标签/分支名或提交 SHA。
 PACKER_FUZZER_REPO = 'https://github.com/rtcatc/Packer-Fuzzer.git'
-PACKER_FUZZER_REF = os.environ.get('PACKER_FUZZER_REF')
+PACKER_FUZZER_DEFAULT_REF = 'v2.0.1'
+PACKER_FUZZER_REF = os.environ.get('PACKER_FUZZER_REF') or PACKER_FUZZER_DEFAULT_REF
 
 # 运行时开关(--debug/--secure/--insecure)已统一到 lib/parse/cmdline.py，
 # TLS 校验状态由 lib/core/options.py 写入 settings.VERIFY_TLS
@@ -384,10 +386,9 @@ def packer_fuzzer():
 
                 if not os.path.exists(packer_fuzzer_dir):
                     is_sha = bool(PACKER_FUZZER_REF) and re.fullmatch(r'[0-9a-fA-F]{7,40}', PACKER_FUZZER_REF)
-                    if PACKER_FUZZER_REF:
-                        message = f"[{current_time}] 未找到Packer-Fuzzer -- 正在从GitHub克隆(锁定引用: {PACKER_FUZZER_REF})...！"
-                    else:
-                        message = f"[{current_time}] 未找到Packer-Fuzzer -- 正在从GitHub克隆(默认分支，建议设置 PACKER_FUZZER_REF 锁定版本)...！"
+                    # 默认已锁定稳定 tag；PACKER_FUZZER_REF 环境变量可覆盖为其他标签/分支/SHA
+                    ref_source = '环境变量指定' if os.environ.get('PACKER_FUZZER_REF') else '默认锁定'
+                    message = f"[{current_time}] 未找到Packer-Fuzzer -- 正在从GitHub克隆(锁定引用: {PACKER_FUZZER_REF}，{ref_source})...！"
                     print(set_color(message, fore="blue"), end='')
                     # 确保 lib 目录存在
                     if not os.path.exists(packer_fuzzer_base_dir):
