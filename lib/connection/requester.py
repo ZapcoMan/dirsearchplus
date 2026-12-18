@@ -20,6 +20,7 @@ from requests_ntlm import HttpNtlmAuth
 from urllib.parse import urlparse
 
 # 导入项目内部模块
+from lib.core import settings
 from lib.core.data import options
 from lib.core.decorators import cached
 from lib.core.exceptions import RequestException
@@ -83,7 +84,8 @@ class Requester:
         self.headers = CaseInsensitiveDict(options["headers"])
         self.agents = []
         self.session = requests.Session()
-        self.session.verify = False
+        # 跟随统一 TLS 开关（--secure / DIRSEARCHPLUS_VERIFY_TLS=1 才会校验证书）
+        self.session.verify = settings.VERIFY_TLS
         self.session.cert = (
             options["cert_file"],
             options["key_file"],
