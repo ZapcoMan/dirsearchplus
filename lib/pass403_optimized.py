@@ -5,7 +5,7 @@ import tldextract
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from queue import Queue
+from queue import Queue, Empty, Full
 from colorama import init, Fore, Style
 from pyfiglet import Figlet
 from requests.packages import urllib3
@@ -22,6 +22,7 @@ init()
 from lib.view.terminal import output
 from lib.view.colors import set_color
 from lib.core import settings
+from lib.core.logger import logger
 
 class OptimizedArguments():
     """
@@ -484,7 +485,8 @@ class OptimizedProgram():
         """
         try:
             return self.session_pool.get_nowait()
-        except:
+        except Empty:
+            logger.debug("会话池为空，创建新的优化会话")
             return self._create_optimized_session()
 
     def _return_session(self, session):
@@ -496,8 +498,8 @@ class OptimizedProgram():
         """
         try:
             self.session_pool.put_nowait(session)
-        except:
-            pass
+        except Full:
+            logger.debug("会话池已满，丢弃归还的会话")
 
     def process_url_dir_combination(self, url, dir_path):
         """
