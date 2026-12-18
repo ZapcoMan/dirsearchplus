@@ -33,6 +33,21 @@ logger.remove(); logger.add(sys.stderr, level="INFO")
 logger.add("../debug.log", level="DEBUG", format="{time:YYYY-MM-DD HH:mm:ss} | {level: <8} | {message}")
 proxies = {'https': 'http://127.0.0.1:7890', 'http': 'http://127.0.0.1:7890'}
 SET_PROXY = False
+
+# TLS 证书校验开关：集成运行时跟随主程序 settings.VERIFY_TLS（--secure/--insecure），
+# 独立运行(script/swagger.py)时回退到环境变量 DIRSEARCHPLUS_VERIFY_TLS
+try:
+    from lib.core import settings as _settings
+
+    def verify_tls():
+        return _settings.VERIFY_TLS
+except ImportError:
+    def verify_tls():
+        return os.environ.get("DIRSEARCHPLUS_VERIFY_TLS") == "1"
+
+# 本脚本所在目录的上一级即项目根目录，chromedriver 优先从项目根解析，避免在不可信工作目录中被同名文件劫持
+_SCRIPT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
 header_agents = [
     'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/108.0.0.0 Safari/537.36'
@@ -137,7 +152,10 @@ def parse_custom_headers(header_list):
 def get_dynamic_html_with_selenium(url, custom_headers):
     logger.info("使用Selenium获取动态渲染的HTML...")
     driver_filename = "chromedriver.exe" if sys.platform.startswith('win') else "chromedriver"
-    driver_path = os.path.join(os.getcwd(), driver_filename)
+    # 优先从项目根目录解析 chromedriver，其次回退到当前工作目录
+    driver_path = os.path.join(_SCRIPT_ROOT, driver_filename)
+    if not os.path.exists(driver_path):
+        driver_path = os.path.join(os.getcwd(), driver_filename)
     if not os.path.exists(driver_path):
         logger.error(f"未找到ChromeDriver: {driver_path}")
         if not sys.platform.startswith('win'): logger.error("在macOS/Linux上, 您可能需要运行: chmod +x chromedriver")
@@ -172,7 +190,7 @@ def get_dynamic_html_with_selenium(url, custom_headers):
 # -------------------------- 修改：HTTP请求（合并默认头与自定义头，自定义优先） --------------------------
 def http_req(url, method='get', custom_headers=None, **kwargs):
     custom_headers = custom_headers or {}  # 避免None值
-    kwargs.setdefault('verify', False); kwargs.setdefault('timeout', (20, 60)); kwargs.setdefault('allow_redirects', True)
+    kwargs.setdefault('verify', verify_tls()); kwargs.setdefault('timeout', (20, 60)); kwargs.setdefault('allow_redirects', True)
     
     # 合并headers：默认头 → 自定义头（自定义覆盖默认）
     default_headers = {'User-Agent': random.choice(header_agents)}  # 默认只带User-Agent
@@ -476,22 +494,6 @@ def find_api_docs_aggressively(base_url, html_content):
                 except json.JSONDecodeError: logger.warning(f"路径 {probe_url} 可访问但不是有效的JSON, 继续探测...")
     return list(found_urls)
 
-if __name__ == '__main__':
-    parser = argparse.ArgumentParser(description="Swagger/OpenAPI通用扫描工具（支持自定义路径前缀+自定义headers）")
-    parser.add_argument('-u', '--url', dest='target_url', help='swagger-ui, api-docs, 或 swagger-resources 的URL')
-    parser.add_argument('-f', '--file', dest='url_file', help='包含多个目标URL的文件')
-    parser.add_argument('--debug', action='store_true', help='在控制台开启Debug日志')
-    parser.add_argument('--force-domain', action='store_true', help='强制使用初始URL的域名，忽略API文档内的servers字段')
-    parser.add_argument('-cp', '--custom-path-prefix', dest='custom_path_prefix', 
-                        default='', help='自定义路径前缀（如 /api），拼接在解析出的接口路径前。示例：-cp /api')
-    # -------------------------- 新增：自定义headers参数 --------------------------
-    parser.add_argument('-H', '--header', dest='header_list', 
-                        action='append', default=[], help='自定义HTTP请求头（支持多个，格式：key:value）。示例：-H token:123456 -H "User-Agent:MyAgent"')
-    args = parser.parse_args()
-    
-    # -------------------------- 解析自定义headers并挂载到args --------------------------
-    args.custom_headers = parse_custom_headers(args.header_list)
-    
 # -------------------------- 保存Excel文件的函数 --------------------------
 def save_workbook(base_name="ScanReport"):
     try:
