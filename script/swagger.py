@@ -160,6 +160,16 @@ def get_dynamic_html_with_selenium(url, custom_headers):
         logger.error(f"未找到ChromeDriver: {driver_path}")
         if not sys.platform.startswith('win'): logger.error("在macOS/Linux上, 您可能需要运行: chmod +x chromedriver")
         return None
+
+    # SHA256 完整性校验：chromedriver 被篡改/损坏时中止执行（清单缺失时降级放行）
+    try:
+        from lib.utils.integrity import verify_binary
+    except ImportError:
+        def verify_binary(path):  # 独立运行且无项目库时跳过校验
+            return True
+    if not verify_binary(driver_path):
+        logger.error(f"chromedriver 完整性校验未通过，已中止执行: {driver_path}")
+        return None
     
     chrome_options = Options()
     chrome_options.add_argument("--headless")
