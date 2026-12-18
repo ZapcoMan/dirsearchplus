@@ -30,8 +30,8 @@ BANNER = rf"""
 # 获取当前脚本所在目录的上三级父目录路径
 SCRIPT_PATH = FileUtils.parent(__file__, 3)
 
-# 默认配置文件名
-OPTIONS_FILE = "options.ini"
+# 主配置文件（同时承载依赖检查 [options] 与扫描参数，取代旧的 options.ini）
+OPTIONS_FILE = "config.ini"
 
 # 判断是否运行在 Windows 平台
 IS_WINDOWS = sys.platform in ("win32", "msys")
@@ -40,7 +40,8 @@ IS_WINDOWS = sys.platform in ("win32", "msys")
 DEFAULT_ENCODING = "utf-8"
 
 # TLS 证书校验开关：默认关闭，以兼容自签名/内网目标（保持既有行为）；
-# 可通过 --secure 或环境变量 DIRSEARCHPLUS_VERIFY_TLS=1 开启校验
+# 可通过 --secure 或环境变量 DIRSEARCHPLUS_VERIFY_TLS=1 开启校验，
+# --insecure / DIRSEARCHPLUS_INSECURE=1 及命令行解析层会覆盖此默认值
 VERIFY_TLS = os.environ.get("DIRSEARCHPLUS_VERIFY_TLS") == "1"
 
 # 操作系统换行符
