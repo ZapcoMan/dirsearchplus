@@ -180,3 +180,4 @@ reports/*.log
 *.csv
 
 /lib/subfinderX/output/testphp.vulnweb.com.txt
+/.codebuddy/*/*.md
