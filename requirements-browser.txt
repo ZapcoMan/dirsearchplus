@@ -6,15 +6,15 @@
 #   pip install -r requirements-browser.txt
 #
 # 未安装时，程序会跳过 -swagger 阶段而不会中断整条扫描流水线。
-selenium==4.50.0
-trio==0.34.0
-trio-websocket==0.12.2
-wsproto==1.3.2
-h11==0.16.0
-outcome==1.3.0.post0
-sniffio==1.3.1
-sortedcontainers==2.4.0
-attrs==26.1.0
-websocket-client==1.9.2
-openpyxl==3.1.5
-et_xmlfile==2.0.0
+selenium>=4.20,<5
+trio>=0.24,<0.35
+trio-websocket>=0.11,<0.13
+wsproto>=1.0,<2
+h11>=0.14,<0.17
+outcome>=1.3,<2
+sniffio>=1.3,<2
+sortedcontainers>=2.4,<3
+attrs>=23.1,<26
+websocket-client>=1.7,<2
+openpyxl>=3.1,<4
+et_xmlfile>=1.1,<3
