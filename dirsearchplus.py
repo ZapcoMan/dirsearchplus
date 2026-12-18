@@ -418,6 +418,10 @@ def packer_fuzzer():
                     logger.error(f"Packer-Fuzzer entry not found: {entry_script}")
                     return
 
+                # 上游仓库未随附 logs/ 目录（被 .gitignore 排除），而运行时会向其中写日志，
+                # 缺失会导致 [Errno 2] 崩溃，故在执行前补建
+                os.makedirs(os.path.join(packer_fuzzer_dir, 'logs'), exist_ok=True)
+
                 # 使用项目根目录下的.venv虚拟环境
                 project_root = os.getcwd()
                 current_time = time.strftime("%H:%M:%S")
@@ -570,6 +574,14 @@ def subfinder_scan():
             if url:
                 url = url.replace("https://", "").replace("http://", "")
                 url = url.rstrip("/")
+                # 回环/纯IP目标（含端口）做子域名枚举无意义，且其在线API查询在受限网络下会长时间挂起，直接跳过
+                from urllib.parse import urlparse
+                _host = urlparse(url if "//" in url else f"http://{url}").hostname or ""
+                if _host == "localhost" or (_host and _host.replace(".", "").isdigit()):
+                    current_time = time.strftime("%H:%M:%S")
+                    message = f"[{current_time}] 目标 {url} 为回环/IP地址，跳过子域名扫描"
+                    print(set_color(message, fore="yellow"))
+                    return
                 message = f"[{current_time}]扫描目标: {url}"
                 print(set_color(message, fore="blue"))
                 # 导入并调用 subfinder 模块
