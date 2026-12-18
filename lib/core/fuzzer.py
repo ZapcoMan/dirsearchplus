@@ -223,11 +223,13 @@ class Fuzzer:
                     callback(response)
                 return
 
-        try:
-            for callback in self.match_callbacks:
+        for callback in self.match_callbacks:
+            try:
                 callback(response)
-        except Exception as e:
-            self.exc = e
+            except Exception as e:
+                # 保留首个异常并继续执行其余回调，避免后者覆盖前者的错误信息
+                if self.exc is None:
+                    self.exc = e
 
         if options["crawl"]:
             logger.info(f'THREAD-{threading.get_ident()}: crawling "/{path}"')
