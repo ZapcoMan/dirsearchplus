@@ -55,6 +55,11 @@ def run_subfinder(domain=None, file=None, deep=5, dict_file="test.txt", fuzz_dat
     
     # 构建完整的可执行文件路径
     exe_path = os.path.join(os.path.dirname(__file__), "subfinder-x.exe")
+    # SHA256 完整性校验：subfinder-x 二进制被篡改/损坏时中止扫描（清单缺失或文件不存在时给出对应提示）
+    from lib.utils.integrity import verify_binary
+    if not verify_binary(exe_path):
+        print(set_color(f"[-] subfinder-x 二进制完整性校验未通过（可能被篡改、损坏或平台不适用），扫描已中止", "red"))
+        return
     # 设置工作目录为subfinderX目录
     work_dir = os.path.dirname(__file__)
     cmd = [exe_path]
