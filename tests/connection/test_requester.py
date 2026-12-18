@@ -8,7 +8,13 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 for _name in ("validators", "tldextract", "pyfiglet", "requests_ntlm"):
-    if importlib.util.find_spec(_name) is None:
+    if _name in sys.modules:
+        continue
+    try:
+        _missing = importlib.util.find_spec(_name) is None
+    except (ImportError, ValueError):
+        _missing = True
+    if _missing:
         sys.modules[_name] = MagicMock()
 
 from lib.connection.requester import Requester
