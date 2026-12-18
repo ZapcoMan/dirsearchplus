@@ -8,16 +8,19 @@ dirsearchPlus 在 dirsearch 基础上集成了多个安全测试模块。下表�
 | 模块 | 启用参数 | 作用 |
 |------|----------|------|
 | 目录扫描 | 默认 | 基于 dirsearch 的路径/目录爆破 |
-| 403 绕过 | `-b yes` | 对扫描结果中 403 状态的路径进行绕过测试 |
-| JS 信息收集 | `-j yes` | 从 JS 文件中提取 URL 与子域名 |
-| 指纹识别 | `-z yes` | 使用 EHole 识别目标技术框架 |
-| Packer-Fuzzer | `-p yes` | 前端打包器（Webpack 等）检测与模糊测试 |
-| Swagger 扫描 | `--swagger yes` | 对发现的 Swagger 接口进行未授权访问测试 |
-| 子域名爆破 | `-d yes` | 使用 SubFinder 进行子域名爆破 |
+| 403 绕过 | `-b` / `--bypass` | 对扫描结果中 403 状态的路径进行绕过测试 |
+| JS 信息收集 | `-j` / `--jsfind` | 从 JS 文件中提取 URL 与子域名 |
+| 指纹识别 | `-z` / `--fingerprint`（别名 `--zwsb`） | 使用 EHole 识别目标技术框架 |
+| Packer-Fuzzer | `-p` / `--packer-fuzzer` | 前端打包器（Webpack 等）检测与模糊测试 |
+| Swagger 扫描 | `--swagger` | 对发现的 Swagger 接口进行未授权访问测试 |
+| 子域名爆破 | `--subfinder` | 使用 SubFinder 进行子域名爆破 |
 | 参数污染检测 | 随 Packer-Fuzzer | HPP/HFP 行为差异检测 |
 | SSRF 深度探测 | 随 Packer-Fuzzer | 服务端请求伪造漏洞自动探测 |
 | 动态 API 枚举 | 自动 | 基于行为推断发现隐藏 API |
 | 全模块启动 | `-a` / `--all` | 一键启用上述所有模块 |
+
+> **提示**：自 v1.5.13 起，模块开关均为**布尔参数**，直接写出开关即启用（如 `-b`）。
+> 旧版本的 `-b yes` / `-z yes` 等写法仍兼容（`yes/no` 不区分大小写），但**不建议混用**——重复传参（如 `-b yes -b no`）会以最后一次为准；传入 `yes/no` 之外的值会直接报错。
 
 ---
 
@@ -29,12 +32,12 @@ dirsearchPlus 在 dirsearch 基础上集成了多个安全测试模块。下表�
 python dirsearchplus.py -u "http://www.example.com/"
 ```
 
-## 403 绕过测试 (-b yes)
+## 403 绕过测试 (-b)
 
 对扫描结果中 403 状态的路径进行绕过测试。
 
 ```bash
-python dirsearchplus.py -u "http://www.example.com/" -b yes
+python dirsearchplus.py -u "http://www.example.com/" -b
 ```
 
 单独对指定目录进行绕过测试：
@@ -43,28 +46,28 @@ python dirsearchplus.py -u "http://www.example.com/" -b yes
 python single_403pass.py -u "http://www.example.com/" -p "/index.php"
 ```
 
-## JS 信息收集 (-j yes)
+## JS 信息收集 (-j)
 
 从目标网站的 JavaScript 文件中提取 URL 和子域名信息。
 
 ```bash
-python dirsearchplus.py -u "http://www.example.com/" -j yes
+python dirsearchplus.py -u "http://www.example.com/" -j
 ```
 
-## 指纹识别 (-z yes)
+## 指纹识别 (-z)
 
 使用 EHole 进行网站指纹识别，识别目标使用的技术框架。
 
 ```bash
-python dirsearchplus.py -u "http://www.example.com/" -z yes
+python dirsearchplus.py -u "http://www.example.com/" -z
 ```
 
-## Packer-Fuzzer (-p yes)
+## Packer-Fuzzer (-p)
 
 针对前端打包器（如 Webpack）的检测和模糊测试工具。
 
 ```bash
-python dirsearchplus.py -u "http://www.example.com/" -p yes
+python dirsearchplus.py -u "http://www.example.com/" -p
 ```
 
 注意：
@@ -72,23 +75,25 @@ python dirsearchplus.py -u "http://www.example.com/" -p yes
 - 如果提示模块已安装但仍报错，请删除 `/Packer-Fuzzer` 目录下的 `venv` 文件夹后重新运行。
 - 首次启用时若本地无该模块，会从 GitHub 浅克隆；建议设置环境变量 `PACKER_FUZZER_REF` 锁定标签/分支或提交 SHA，以降低动态克隆的供应链风险。
 
-## Swagger 扫描 (--swagger yes)
+## Swagger 扫描 (--swagger)
 
 对发现的 Swagger 接口进行未授权访问测试。
 
 ```bash
-python dirsearchplus.py -u "http://www.example.com/" --swagger yes
+python dirsearchplus.py -u "http://www.example.com/" --swagger
 ```
 
 > Swagger 模块依赖浏览器/报表相关可选依赖（Selenium、openpyxl 等）。若未安装 `requirements-browser.txt`，该阶段会自动优雅跳过，不影响整条流水线。
 
-## 子域名爆破 (-d yes)
+## 子域名爆破 (--subfinder)
 
 使用 SubFinder 进行子域名爆破，发现目标的子域名信息。
 
 ```bash
-python dirsearchplus.py -u "http://www.example.com/" -d yes
+python dirsearchplus.py -u "http://www.example.com/" --subfinder
 ```
+
+> **注意**：旧文档中的 `-d yes` 写法**从未真正启用过子域名**（`-d` 实际是 dirsearch 的 HTTP 请求数据参数 `--data`，`-d yes` 会把 `yes` 当作 POST body 发送）。自 v1.5.13 起请使用 `--subfinder` 启用该模块。
 
 该模块会自动从 `resources/bypass403_url.txt` 文件中读取目标域名，并进行子域名扫描。扫描结果将显示发现的子域名及其相关信息。
 
@@ -126,7 +131,7 @@ python dirsearchplus.py -u "http://www.example.com/" -d yes
 
 ## 全模块启动 (-a)
 
-使用单一参数启用上述所有功能模块（bypass、jsfind、zwsb、packer-fuzzer、swagger、subfinder）。
+使用单一参数启用上述所有功能模块（bypass、jsfind、fingerprint、packer-fuzzer、subfinder、swagger）。
 
 ```bash
 python dirsearchplus.py -u "http://www.example.com/" -a
