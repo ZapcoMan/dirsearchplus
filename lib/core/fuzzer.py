@@ -31,6 +31,7 @@ class Fuzzer:
     def __init__(self, requester, dictionary, **kwargs):
         self._threads = []
         self._scanned = set()
+        self._scanned_lock = threading.Lock()
         self._requester = requester
         self._dictionary = dictionary
         self._is_running = False
@@ -202,10 +203,10 @@ class Fuzzer:
             path (str): 需要扫描的目标路径。
             scanners (generator): 提供Scanner实例的可迭代对象。
         """
-        # 防止重复扫描相同路径
-        if path in self._scanned:
-            return
-        else:
+        # 防止重复扫描相同路径：检查与加入必须在同一临界区内完成
+        with self._scanned_lock:
+            if path in self._scanned:
+                return
             self._scanned.add(path)
 
         response = self._requester.request(path)
