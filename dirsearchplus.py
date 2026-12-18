@@ -38,19 +38,8 @@ init()
 PACKER_FUZZER_REPO = 'https://github.com/rtcatc/Packer-Fuzzer.git'
 PACKER_FUZZER_REF = os.environ.get('PACKER_FUZZER_REF')
 
-# 解析本工具自有的运行开关，并从 argv 中摘除，避免传入 dirsearch 参数解析器时因未知选项报错
-_DEBUG_MODE = ("--debug" in sys.argv) or os.environ.get("DIRSEARCHPLUS_DEBUG") == "1"
-_INSECURE = ("--insecure" in sys.argv) or os.environ.get("DIRSEARCHPLUS_INSECURE") == "1"
-_SECURE = ("--secure" in sys.argv)
-for _flag in ("--debug", "--insecure", "--secure"):
-    while _flag in sys.argv:
-        sys.argv.remove(_flag)
-
-import lib.core.settings as _settings
-if _INSECURE:
-    _settings.VERIFY_TLS = False
-elif _SECURE:
-    _settings.VERIFY_TLS = True
+# 运行时开关(--debug/--secure/--insecure)已统一到 lib/parse/cmdline.py，
+# TLS 校验状态由 lib/core/options.py 写入 settings.VERIFY_TLS
 
 if sys.version_info < (3, 7):
     sys.stdout.write("抱歉，dirsearch需要Python 3.7或更高版本\n")
@@ -75,10 +64,7 @@ if config.safe_getboolean("options", "check-dependencies", False):
                 print("无法安装dirsearch依赖项，请尝试手动安装。")
                 exit(1)
         else:
-            config.set("options", "check-dependencies", "False")
-
-            with open(OPTIONS_FILE, "w") as fh:
-                config.write(fh)
+            print("已跳过依赖安装，继续使用当前环境运行。")
 
 
 ##
@@ -120,152 +106,120 @@ def bypass():
 
 
 def run_bypass403():
+    if not options.get("bypass"):
+        return
+
     size = os.path.getsize('403list.txt')
-    size_js=os.path.getsize('jsfind403list.txt')
-    from lib.core.options import parse_options
-    if (parse_options()['bypass']) == None:
-        pass
-    else:
-        bp403="".join(parse_options()['bypass'])
-        if bp403 =='yes':
-            if size ==0 and size_js ==0:
-                current_time = time.strftime("%H:%M:%S")
-                message = f"[{current_time}] 没有403状态码存在！" + '\n'
-                print(set_color(message, fore="yellow"), end='')
-                # print(Fore.GREEN + Style.BRIGHT + '没有403状态码存在！'+Style.RESET_ALL)
-            else:
-                current_time = time.strftime("%H:%M:%S")
-                message = f"[{current_time}] 开始403bypass！" +'\n'
-                print(set_color(message, fore="green"), end='')
-                # print(Fore.GREEN + Style.BRIGHT+''+Style.RESET_ALL)
+    size_js = os.path.getsize('jsfind403list.txt')
 
-                current_time = time.strftime("%H:%M:%S")
-                message = f"[{current_time}] 使用优化的403bypass模式！！" +'\n'
-                print(set_color(message, fore="green"), end='')
-                # print(Fore.CYAN + Style.BRIGHT + ''+Style.RESET_ALL)
+    if size == 0 and size_js == 0:
+        current_time = time.strftime("%H:%M:%S")
+        message = f"[{current_time}] 没有403状态码存在！" + '\n'
+        print(set_color(message, fore="yellow"), end='')
+        return
 
-                # 处理403list.txt路径
-                with open('403list.txt',) as f1:
-                    list_403=f1.readlines()
-                for path_403 in list_403:
-                    path_403=path_403.replace('\n','').replace('\r','')
-                    q.put(path_403)
+    current_time = time.strftime("%H:%M:%S")
+    message = f"[{current_time}] 开始403bypass！" + '\n'
+    print(set_color(message, fore="green"), end='')
 
-                # 使用优化的bypass函数
-                bypass()
+    current_time = time.strftime("%H:%M:%S")
+    message = f"[{current_time}] 使用优化的403bypass模式！！" + '\n'
+    print(set_color(message, fore="green"), end='')
 
-                # 处理jsfind403list.txt路径，使用优化模式
-                if size_js > 0:
-                    try:
-                        with open('jsfind403list.txt') as js1:
-                            jsf=js1.readlines()
+    # 处理403list.txt路径
+    with open('403list.txt',) as f1:
+        list_403 = f1.readlines()
+    for path_403 in list_403:
+        path_403 = path_403.replace('\n', '').replace('\r', '')
+        q.put(path_403)
 
-                        # 收集所有JS发现的URL和路径
-                        js_urls = []
-                        js_paths = []
+    # 使用优化的bypass函数
+    bypass()
 
-                        from urllib.parse import urlparse
-                        for ff in jsf:
-                            ff = ff.replace('\n', '').replace('\r', '').strip()
-                            if not ff:
-                                continue
-                            # jsfind403list.txt 每行是完整URL（如 https://host/admin/secret），
-                            # 旧代码用 split('/') 取 split[3] 作为路径，既丢失前导 '/' 又截断多级路径，
-                            # 导致 url+path 拼成 https://hostadmin 这类畸形地址使绕过全部失败；
-                            # 改用 urlparse 正确拆出 host 与带前导斜杠的完整 path
-                            parsed = urlparse(ff)
-                            if not parsed.netloc:
-                                continue
-                            js_url = f"{parsed.scheme}://{parsed.netloc}"
-                            js_path = parsed.path or '/'
-                            if len(js_path) > 1:
-                                js_path = js_path.rstrip('/') or '/'
+    # 处理jsfind403list.txt路径，使用优化模式
+    if size_js > 0:
+        try:
+            with open('jsfind403list.txt') as js1:
+                jsf = js1.readlines()
 
-                            if js_url not in js_urls:
-                                js_urls.append(js_url)
-                            if js_path not in js_paths:
-                                js_paths.append(js_path)
+            # 收集所有JS发现的URL和路径
+            js_urls = []
+            js_paths = []
 
-                        # 使用优化模式处理JS发现的路径
-                        if js_urls and js_paths:
-                            print(f"开始处理 {len(js_paths)} 个JS发现的403路径")
-                            argument = Arguments(None, None, None, None)
-                            argument.urls = js_urls
-                            argument.dirs = js_paths
-                            program = Program(argument.return_urls(), argument.return_dirs(), max_workers=20)
-                            program.initialise()
+            from urllib.parse import urlparse
+            for ff in jsf:
+                ff = ff.replace('\n', '').replace('\r', '').strip()
+                if not ff:
+                    continue
+                # jsfind403list.txt 每行是完整URL（如 https://host/admin/secret），
+                # 旧代码用 split('/') 取 split[3] 作为路径，既丢失前导 '/' 又截断多级路径，
+                # 导致 url+path 拼成 https://hostadmin 这类畸形地址使绕过全部失败；
+                # 改用 urlparse 正确拆出 host 与带前导斜杠的完整 path
+                parsed = urlparse(ff)
+                if not parsed.netloc:
+                    continue
+                js_url = f"{parsed.scheme}://{parsed.netloc}"
+                js_path = parsed.path or '/'
+                if len(js_path) > 1:
+                    js_path = js_path.rstrip('/') or '/'
 
-                    except Exception as e:
-                        print(f"处理jsfind403list.txt时出错: {str(e)}")
+                if js_url not in js_urls:
+                    js_urls.append(js_url)
+                if js_path not in js_paths:
+                    js_paths.append(js_path)
 
-                pass403_qc()
+            # 使用优化模式处理JS发现的路径
+            if js_urls and js_paths:
+                print(f"开始处理 {len(js_paths)} 个JS发现的403路径")
+                argument = Arguments(None, None, None, None)
+                argument.urls = js_urls
+                argument.dirs = js_paths
+                program = Program(argument.return_urls(), argument.return_dirs(), max_workers=20)
+                program.initialise()
 
-        else:
-            pass
+        except Exception as e:
+            print(f"处理jsfind403list.txt时出错: {str(e)}")
+
+    pass403_qc()
 
 
 def jsfind():
+    if not options.get("jsfind"):
+        return
+
     import lib.JSFinder
-    from lib.core.options import parse_options
     from lib.view.terminal import output
     from lib.view.colors import set_color
     import time
-    # current_time = time.strftime("%H:%M:%S")
-    # message = f"[{current_time}] jsfind "
-    # output.new_line(set_color(message, fore="cyan"))
-    if (parse_options()['jsfind']) == None:
-        pass
-    else:
-        jsf="".join(parse_options()['jsfind'])
-        if jsf=='yes':
-            # print(Fore.GREEN + Style.BRIGHT+"开始JsFind！"+Style.RESET_ALL)
-            current_time = time.strftime("%H:%M:%S")
-            message = f"[{current_time}] 开始JsFind！"
-            output.new_line(set_color(message, fore="green", style="bright"))
-            _js_urls = parse_options()['urls']
-            url = _js_urls[0] if _js_urls else ""
-            urls = lib.JSFinder.find_by_url(url)
-            lib.JSFinder.giveresult(urls, url)
-        else:
-            pass
+
+    current_time = time.strftime("%H:%M:%S")
+    message = f"[{current_time}] 开始JsFind！"
+    output.new_line(set_color(message, fore="green", style="bright"))
+    _js_urls = options.get("urls") or []
+    url = _js_urls[0] if _js_urls else ""
+    urls = lib.JSFinder.find_by_url(url)
+    lib.JSFinder.giveresult(urls, url)
+
 
 def ehole():
     """
-    主函数，用于启动ehole指纹识别功能
-
-    该函数解析命令行选项，检查是否启用指纹识别功能，
-    如果启用则调用lib.ehole.ehole模块的start_ehole方法启动识别过程
-
-    参数:
-        无
-
-    返回值:
-        无
+    启动ehole指纹识别功能：按 options["fingerprint"] 门控，启用则调用 start_ehole()
     """
-    from lib.core.options import parse_options
+    if not options.get("fingerprint"):
+        return
+
     from lib.view.terminal import output
     from lib.view.colors import set_color
     import time
-    import subprocess
-    # 解析命令行选项并检查zwsb参数是否设置
-    if (parse_options()['zwsb']) == None:
-        pass
-    else:
-        # 将zwsb参数值连接成字符串并检查是否为'yes'
-        zwsb="".join(parse_options()['zwsb'])
-        if zwsb=='yes':
-            # 打印指纹识别启动信息并调用ehole主程序
-            current_time = time.strftime("%H:%M:%S")
-            message = f"[{current_time}]  指纹识别！"
-            output.new_line(set_color(message, fore="green", style="bright"))
-            # 调用 lib/ehole/ehole.py 的 start_ehole() 方法
-            import lib.ehole.ehole
-            current_time = time.strftime("%H:%M:%S")
-            message = f"[{current_time}]  正在启动指纹识别..！"
-            output.new_line(set_color(message, fore="green",style="bright"))
-            lib.ehole.ehole.start_ehole()
-        else:
-            pass
+
+    current_time = time.strftime("%H:%M:%S")
+    message = f"[{current_time}]  指纹识别！"
+    output.new_line(set_color(message, fore="green", style="bright"))
+    import lib.ehole.ehole
+    current_time = time.strftime("%H:%M:%S")
+    message = f"[{current_time}]  正在启动指纹识别..！"
+    output.new_line(set_color(message, fore="green", style="bright"))
+    lib.ehole.ehole.start_ehole()
 
 
 
@@ -274,18 +228,8 @@ def hhh():
     open('jsfind403list.txt','w').close()
 
 def swagger_scan():
-    import lib.core.options
-    import argparse
-
-    # 只调用一次 parse_options() 并存储结果
-    parsed_options = lib.core.options.parse_options()
-
-    # 检查 -swagger 参数是否为 yes
-    if parsed_options.get('swagger') is None:
-        return
-
-    swagger_opt = "".join(parsed_options['swagger'])
-    if swagger_opt.lower() != 'yes':
+    # 检查 --swagger 模块开关
+    if not options.get("swagger"):
         return
 
     # 延迟导入 swagger：仅在实际启用时才需要 selenium/openpyxl 等浏览器依赖，
@@ -380,7 +324,7 @@ def swagger_scan():
         args.custom_path_prefix = ''
         args.header_list = []
         # 获取 dirsearch 的 headers 并传递给 swagger 扫描
-        args.custom_headers = parsed_options.get('headers', {})
+        args.custom_headers = options.get('headers', {})
 
         # 对每个找到的 swagger 路径进行扫描
         for swagger_url in swagger_paths:
@@ -410,17 +354,13 @@ def packer_fuzzer():
     import sys
     import subprocess
     import time
-    from lib.core.options import parse_options
     current_time = time.strftime("%H:%M:%S")
     message = f"[{current_time}] packer_fuzzer ----------------------------------"
     output.new_line(set_color(message, fore="cyan"))
-    # 检查 -p/--packer-fuzzer 参数
-    if (parse_options()['packer_fuzzer']) == None:
+    # 检查 --packer-fuzzer 模块开关
+    if not options.get("packer_fuzzer"):
         return
 
-    packer_opt = "".join(parse_options()['packer_fuzzer'])
-    if packer_opt.lower() != 'yes':
-        return
     message = f"[{current_time}] 开始Packer-Fuzzer扫描！"
     print(set_color(message, fore="blue"), end='')
     # print(Fore.GREEN + Style.BRIGHT + "开始Packer-Fuzzer扫描！" + Style.RESET_ALL)
@@ -606,13 +546,15 @@ def packer_fuzzer():
 
 def subfinder_scan():
     """
-    调用 subfinder 子域名扫描模块
+    调用 subfinder 子域名扫描模块（按 options["subfinder"] 门控）
     """
     import os
     import time
-    from lib.core.options import parse_options
     from lib.view.colors import set_color
-    
+
+    if not options.get("subfinder"):
+        return
+
     current_time = time.strftime("%H:%M:%S")
     message = f"[{current_time}] 开始SubFinder子域名扫描..."
     print(set_color(message, fore="blue"))
@@ -747,19 +689,23 @@ def run():
     该函数按顺序调用多个安全检测模块。每个阶段独立容错：
     单个阶段失败仅跳过该阶段，不会中断整条流水线。
     """
-    # --debug 启用控制台日志
-    if _DEBUG_MODE:
+    from lib.core.options import parse_options, write_bypass403_url_file
+
+    # 命令行只解析一次，结果写入全局 options 供各阶段复用
+    options.update(parse_options())
+
+    # --debug / DIRSEARCHPLUS_DEBUG=1 启用控制台日志
+    if options.get("debug_mode"):
         from lib.core.logger import enable_console_logging
         enable_console_logging()
 
     # 执行基础初始化操作
     hhh()
 
-    # 导入并解析命令行选项配置
-    from lib.core.options import parse_options
-
-    # 更新全局选项配置
-    options.update(parse_options())
+    # 下游模块(403绕过/指纹/Packer-Fuzzer/子域名)按单个URL读取该文件，
+    # 使用首个目标避免多URL被粘连成非法字符串；仅在启动时写一次
+    if options.get("urls"):
+        write_bypass403_url_file(options["urls"][0])
 
     # Clash 自动切换IP模式：在扫描前启动后台轮转并注入代理
     _clash_rotator = _setup_clash_mode()
