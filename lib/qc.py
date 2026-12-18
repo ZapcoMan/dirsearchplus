@@ -7,6 +7,31 @@ from lib.core.logger import logger
 
 init()
 
+# 403 结果文件的固定目录与命名约定（由 pass403.py / pass403_optimized.py 写入）：
+# resources/qc_<域名>.txt，配合下方合法性校验，确保读取与删除的目标只可能是
+# 本工具自己生成的文件，不会误删用户在当前目录的同名文件
+QC_RESULT_DIR = "resources"
+
+
+def _qc_result_path(domain):
+    """
+    生成 403 结果文件路径，并对域名做合法性校验。
+
+    Args:
+        domain (str): 从 URL 中提取的域名。
+
+    Returns:
+        str: 结果文件路径（resources/qc_<域名>.txt）。
+
+    Raises:
+        ValueError: 域名包含非法字符时抛出，防止路径穿越或误操作。
+    """
+    # 白名单：字母/数字/横线/下划线段 + 段间单点（兼容 IP 等含点域名），
+    # 结构上排除 ".."、首尾点等路径穿越与隐藏写法
+    if not re.fullmatch(r"[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*", domain or ""):
+        raise ValueError(f"非法域名，跳过其结果文件处理: {domain!r}")
+    return os.path.join(QC_RESULT_DIR, f"qc_{domain}.txt")
+
 def pass403_qc():
     """
     处理403绕过结果，去除相同页面长度的无效结果并输出有效结果
@@ -41,8 +66,9 @@ def pass403_qc():
         # 遍历所有URL进行处理
         for url1 in urls:
             file_domain = tldextract.extract(url1).domain
-            # 读取对应域名的结果文件
-            with open(file_domain + '.txt') as f:
+            # 读取对应域名的结果文件（仅限 resources/qc_<域名>.txt，非法域名校验不通过则跳过）
+            qc_file = _qc_result_path(file_domain)
+            with open(qc_file) as f:
                 f1 = f.readlines()
 
             # 提取每行中的SIZE信息用于去重
@@ -72,8 +98,8 @@ def pass403_qc():
                         else:
                             print(p)
                         break
-            # 删除已处理的域名文件
-            os.remove(file_domain + '.txt')
+            # 删除已处理的域名结果文件（路径已由 _qc_result_path 校验）
+            os.remove(qc_file)
     except Exception as e:
         logger.debug(f"403结果去重处理失败: {e}")
 
