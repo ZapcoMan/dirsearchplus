@@ -1,7 +1,9 @@
 from lib.pass403 import Arguments,Program
 from lib.qc import pass403_qc
 from lib.core.logger import logger
+from lib.core.settings import SCRIPT_PATH
 import argparse
+import os
 
 
 def bypass(url,path):
@@ -38,7 +40,7 @@ if __name__ == '__main__':
 
     # 获取并保存URL参数到文件
     url=args.url
-    with open('../resources/bypass403_url.txt', 'w') as f:
+    with open(os.path.join(SCRIPT_PATH, 'resources', 'bypass403_url.txt'), 'w', encoding='utf-8') as f:
         f.write(url)
 
     # 获取路径参数并调用绕过函数
