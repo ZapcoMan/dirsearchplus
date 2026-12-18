@@ -76,7 +76,7 @@ class Response:
         """
         try:
             return int(self.headers.get("content-length"))
-        except TypeError:
+        except (TypeError, ValueError):
             return len(self.body)
 
     def __hash__(self):
