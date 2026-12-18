@@ -142,7 +142,9 @@ class Controller:
         self.requester = Requester()
         self.dictionary = Dictionary(files=options["wordlists"])
         self.results = []
-        self.targets = options["urls"]
+        # 防御性拷贝：扫描过程会 pop 消费 targets，若直接引用 options["urls"]
+        # 会把全局配置里的目标列表清空，导致后续阶段(JSFind等)拿不到目标
+        self.targets = list(options["urls"])
         self.start_time = time.time()
         self.passed_urls = set()
         self.directories = []
