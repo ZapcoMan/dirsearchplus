@@ -199,7 +199,11 @@ def jsfind():
     message = f"[{current_time}] 开始JsFind！"
     output.new_line(set_color(message, fore="green", style="bright"))
     _js_urls = options.get("urls") or []
-    url = _js_urls[0] if _js_urls else ""
+    if not _js_urls or not _js_urls[0]:
+        from lib.view.terminal import output
+        output.error("JSFind: 无可用目标URL，跳过JS分析")
+        return
+    url = _js_urls[0]
     urls = lib.JSFinder.find_by_url(url)
     lib.JSFinder.giveresult(urls, url)
 
