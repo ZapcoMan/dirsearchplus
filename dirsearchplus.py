@@ -320,6 +320,7 @@ def swagger_scan():
 
     # 如果找到了 swagger 路径，调用 swagger.py 进行扫描
     if swagger_paths:
+        import argparse
         print(Fore.GREEN + Style.BRIGHT + f'找到 {len(swagger_paths)} 个swagger相关路径，开始swagger扫描...' + Style.RESET_ALL)
 
         # 创建 swagger.py 需要的参数对象
