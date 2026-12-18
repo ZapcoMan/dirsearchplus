@@ -42,7 +42,7 @@ from lib.reports.plain_text_report import PlainTextReport
 from lib.reports.simple_report import SimpleReport
 from lib.reports.xml_report import XMLReport
 from lib.reports.sqlite_report import SQLiteReport
-from lib.utils.common import get_valid_filename, lstrip_once
+from lib.utils.common import get_valid_filename, lstrip_once, sanitize_text
 from lib.utils.file import FileUtils
 from lib.utils.pickle import pickle, unpickle
 from lib.utils.schemedet import detect_scheme
@@ -319,9 +319,10 @@ class Controller:
         parsed = urlparse(url)
         self.base_path = lstrip_once(parsed.path, "/")
 
-        # Credentials in URL
+        # Credentials in URL：用 rsplit 支持密码中包含 @，并正确替换不可变 namedtuple 字段
         if "@" in parsed.netloc:
-            cred, parsed.netloc = parsed.netloc.split("@")
+            cred, netloc_without_cred = parsed.netloc.rsplit("@", 1)
+            parsed = parsed._replace(netloc=netloc_without_cred)
             self.requester.set_auth("basic", cred)
 
         host = parsed.netloc.split(":")[0]
@@ -424,8 +425,9 @@ class Controller:
                 filename = get_valid_filename(f"{parsed.path}_")
                 filename += time.strftime("%y-%m-%d_%H-%M-%S")
                 filename += f".{self.get_output_extension()}"
+                safe_netloc = sanitize_text(f"//{parsed.netloc}").lstrip("/").rsplit("@", 1)[-1]
                 directory_path = FileUtils.build_path(
-                    self.report_path, get_valid_filename(f"{parsed.scheme}_{parsed.netloc}")
+                    self.report_path, get_valid_filename(f"{parsed.scheme}_{safe_netloc}")
                 )
 
             output_file = FileUtils.get_abs_path((FileUtils.build_path(directory_path, filename)))
