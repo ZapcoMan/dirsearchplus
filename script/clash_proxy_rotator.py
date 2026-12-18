@@ -153,7 +153,8 @@ class ClashProxyRotator:
         except requests.exceptions.SSLError as e:
             raise ClashControllerError(
                 f"与 Clash 外部控制器({self.clash_api})建立 TLS 连接失败：证书校验未通过。"
-                "若控制器为自签证书，可加 --insecure 或设置 DIRSEARCHPLUS_VERIFY_TLS 关闭校验。"
+                "若控制器确为自签证书，可加 --insecure（或设置环境变量 DIRSEARCHPLUS_INSECURE=1）关闭证书校验后重试；"
+                "--secure / DIRSEARCHPLUS_VERIFY_TLS=1 则是开启校验。"
             )
         except requests.exceptions.ConnectionError as e:
             raise ClashControllerError(
