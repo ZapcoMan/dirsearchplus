@@ -5,7 +5,26 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/)，版本号与代码中 `lib/core/settings.py` 的 `VERSION` 保持一致（`<主>.<次>.<修订>`）。
 
-> **编号说明**：所有版本号以代码 `lib/core/settings.py` 的 `VERSION` 为准，并按发布顺序从当前版本依次递减 1 排布（当前 `[1.5.12]`，上一版 `[1.5.11]`，以此类推）。早期文档中的 `0.1.x`、以及 dirsearch 引擎时期的 `3.x` / `2023.x` 记录，均已统一映射到该连续序列。
+> **编号说明**：所有版本号以代码 `lib/core/settings.py` 的 `VERSION` 为准，并按发布顺序从当前版本依次递减 1 排布（当前 `[1.5.13]`，上一版 `[1.5.12]`，以此类推）。早期文档中的 `0.1.x`、以及 dirsearch 引擎时期的 `3.x` / `2023.x` 记录，均已统一映射到该连续序列。
+
+## [1.5.13] - 命令行选项整合
+
+### 新增功能
+- 模块开关统一为布尔参数：`-b` / `-j` / `-z`（`--fingerprint`，别名 `--zwsb`）/ `-p` / `--swagger` 直接写出即启用，兼容旧式 `yes/no` 写法（不区分大小写，非法值报错）
+- 新增 `--subfinder` 开关：子域名爆破可单独启用/关闭，`-a` / `--all` 现包含全部 6 个模块（含子域名）
+- `--debug` / `--secure` / `--insecure` 并入统一命令行解析（可在 `--help` 中查看），不再于启动时从 argv 手工剥离；`--secure` 与 `--insecure` 互斥
+
+### 缺陷修复
+- 修复 `--secure` / `DIRSEARCHPLUS_VERIFY_TLS=1` 对主扫描引擎不生效的问题（`requester.py` 硬编码 `verify=False`）；403 绕过（`pass403.py`）与 Swagger 扫描的请求现统一跟随 `VERIFY_TLS` 开关
+- 修复 Clash 模式 SSL 错误提示中环境变量语义写反的问题（原提示照做会适得其反）
+- Swagger 扫描的 chromedriver 改为优先从项目根目录解析，避免在不可信工作目录中被同名文件劫持
+- 修正 `docs` 与 README 中 `-d yes` 启用子域名的错误说法（`-d` 实为 `--data` 请求数据参数）
+
+### 改进优化
+- 主流程只解析一次命令行选项并传递给各阶段，移除各阶段重复解析及反复清空重写 `resources/bypass403_url.txt` 的副作用
+- 删除 `swagger.py` 中重复的 `__main__` 参数解析死代码块
+- 配置来源收敛：依赖检查段 `[options]` 并入 `config.ini`，移除废弃的 `options.ini`
+- 补齐 `lib/core/data.py` 默认配置键（模块开关 / Clash 相关），修正 `maxtime` → `max_time` 键名不一致
 
 ## [1.5.12] - 稳定性与安全加固
 
