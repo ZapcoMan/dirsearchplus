@@ -175,3 +175,8 @@ reports/*.html
 reports/*.pdf
 reports/*.json
 reports/*.log
+/.workbuddy/
+*.xlsx
+*.csv
+
+/lib/subfinderX/output/testphp.vulnweb.com.txt
