@@ -42,7 +42,10 @@ def parse_options():
         settings.VERIFY_TLS = False
     elif opt.secure:
         settings.VERIFY_TLS = True
-    elif os.environ.get("DIRSEARCHPLUS_INSECURE") == "1":
+    elif (
+        os.environ.get("DIRSEARCHPLUS_INSECURE") == "1"
+        or os.environ.get("DIRSEARCHPLUS_VERIFY_TLS") == "0"
+    ):
         settings.VERIFY_TLS = False
     opt.debug_mode = bool(opt.debug_mode) or os.environ.get("DIRSEARCHPLUS_DEBUG") == "1"
 
