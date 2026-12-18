@@ -28,14 +28,13 @@ except ImportError:
     sys.exit(1)
 
 
-urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 logger.remove(); logger.add(sys.stderr, level="INFO")
 logger.add("../debug.log", level="DEBUG", format="{time:YYYY-MM-DD HH:mm:ss} | {level: <8} | {message}")
 proxies = {'https': 'http://127.0.0.1:7890', 'http': 'http://127.0.0.1:7890'}
 SET_PROXY = False
 
 # TLS 证书校验开关：集成运行时跟随主程序 settings.VERIFY_TLS（--secure/--insecure），
-# 独立运行(script/swagger.py)时回退到环境变量 DIRSEARCHPLUS_VERIFY_TLS
+# 独立运行(script/swagger.py)时回退到与主程序一致的环境变量规则（默认开启）
 try:
     from lib.core import settings as _settings
 
@@ -43,7 +42,13 @@ try:
         return _settings.VERIFY_TLS
 except ImportError:
     def verify_tls():
-        return os.environ.get("DIRSEARCHPLUS_VERIFY_TLS") == "1"
+        return (
+            os.environ.get("DIRSEARCHPLUS_INSECURE") != "1"
+            and os.environ.get("DIRSEARCHPLUS_VERIFY_TLS") != "0"
+        )
+
+if not verify_tls():
+    urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 # 本脚本所在目录的上一级即项目根目录，chromedriver 优先从项目根解析，避免在不可信工作目录中被同名文件劫持
 _SCRIPT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -98,7 +103,7 @@ def auto_adjust_column_width(worksheet):
                 if cell.value:
                     for char in str(cell.value): cell_len += 2 if '\u4e00' <= char <= '\u9fff' else 1
                 if cell_len > max_length: max_length = cell_len
-            except: pass
+            except (AttributeError, TypeError): pass
         adjusted_width = max_length + 2
         if adjusted_width > 80: adjusted_width = 80
         if adjusted_width < 12: adjusted_width = 12
@@ -165,8 +170,15 @@ def get_dynamic_html_with_selenium(url, custom_headers):
     try:
         from lib.utils.integrity import verify_binary
     except ImportError:
-        def verify_binary(path):  # 独立运行且无项目库时跳过校验
-            return True
+        def verify_binary(path):
+            # 独立运行且无项目库时，仅显式配置才允许跳过校验
+            allow = os.environ.get("DIRSEARCHPLUS_ALLOW_UNVERIFIED_BINARIES") == "1"
+            if not allow:
+                logger.error(
+                    "无法加载完整性校验模块；如确需跳过请设置 "
+                    "DIRSEARCHPLUS_ALLOW_UNVERIFIED_BINARIES=1"
+                )
+            return allow
     if not verify_binary(driver_path):
         logger.error(f"chromedriver 完整性校验未通过，已中止执行: {driver_path}")
         return None
@@ -554,5 +566,5 @@ if __name__ == '__main__':
         elif args.url_file:
             try:
                  file_basename = os.path.basename(args.url_file); safe_filename = os.path.splitext(file_basename)[0]; base_name = f"from_{safe_filename}"
-            except: base_name = "multi_targets"
+            except (OSError, TypeError, ValueError): base_name = "multi_targets"
         save_workbook(base_name)
