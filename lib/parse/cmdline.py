@@ -609,14 +609,14 @@ def parse_arguments():
         action="store_true",
         dest="secure",
         default=False,
-        help="开启 TLS 证书校验（也可用环境变量 DIRSEARCHPLUS_VERIFY_TLS=1）",
+        help="开启 TLS 证书校验（默认开启；也可用环境变量 DIRSEARCHPLUS_VERIFY_TLS=1）",
     )
     runtime.add_option(
         "--insecure",
         action="store_true",
         dest="insecure",
         default=False,
-        help="显式关闭 TLS 证书校验（默认行为；也可用环境变量 DIRSEARCHPLUS_INSECURE=1）",
+        help="显式关闭 TLS 证书校验（自签名/内网目标需要；也可用 DIRSEARCHPLUS_INSECURE=1 或 DIRSEARCHPLUS_VERIFY_TLS=0）",
     )
 
     # === 高级设置组 ===
