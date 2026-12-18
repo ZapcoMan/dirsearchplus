@@ -18,6 +18,24 @@ options = {
     "session_file": None,
     # 配置文件路径
     "config": None,
+    # 模块开关（布尔；-a/--all 可一键全部开启）
+    "bypass": False,
+    "jsfind": False,
+    "fingerprint": False,
+    "packer_fuzzer": False,
+    "swagger": False,
+    "subfinder": False,
+    "all_modules": False,
+    # 运行时开关
+    "debug_mode": False,
+    "secure": False,
+    "insecure": False,
+    # Clash 自动切换IP模式配置
+    "clash_mode": False,
+    "clash_api": "http://127.0.0.1:9090",
+    "clash_secret": "",
+    "clash_port": 7899,
+    "clash_interval": 30,
     # 字典文件列表，用于 fuzzing 测试
     "wordlists": (),
     # 扩展名列表，附加到字典项后进行测试
@@ -77,7 +95,7 @@ options = {
     # 设置最大响应体大小阈值
     "maximum_response_size": 0,
     # 每个请求的最大执行时间限制（秒）
-    "maxtime": 0,
+    "max_time": 0,
     # HTTP 请求方法，默认是 GET
     "http_method": "GET",
     # 发送的数据内容（POST等）
