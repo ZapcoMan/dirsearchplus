@@ -152,6 +152,15 @@ SOCKET_TIMEOUT = 6
 # 更新速率统计的时间间隔（秒）
 RATE_UPDATE_DELAY = 0.15
 
+# 请求限速等待可用槽位的最长时间（秒）
+RATE_LIMIT_WAIT_TIMEOUT = 30
+
+# 403 绕过默认并发线程数
+DEFAULT_BYPASS403_MAX_WORKERS = 20
+
+# 子域名扫描默认字典文件
+DEFAULT_SUBFINDER_DICT_FILE = "test.txt"
+
 # 最大相似度阈值，超过该比例视为重复内容
 MAX_MATCH_RATIO = 0.98
 
