@@ -7,7 +7,13 @@ from unittest import TestCase, mock
 from unittest.mock import MagicMock
 
 for _name in ("validators", "tldextract", "pyfiglet", "requests_ntlm"):
-    if importlib.util.find_spec(_name) is None:
+    if _name in sys.modules:
+        continue
+    try:
+        _missing = importlib.util.find_spec(_name) is None
+    except (ImportError, ValueError):
+        _missing = True
+    if _missing:
         sys.modules[_name] = MagicMock()
 
 from lib.controller import controller as controller_module
