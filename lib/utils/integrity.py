@@ -6,7 +6,8 @@ ehole、subfinder-x 等）的 SHA256。执行前调用本模块校验，可发�
 
 约定：
 - SHA256SUMS 存在时执行硬校验：文件缺失登记或哈希不符视为校验失败；
-- SHA256SUMS 不存在（如用户自行重建环境）时降级为提示，不阻断使用。
+- SHA256SUMS 不存在时默认失败关闭，禁止执行未校验二进制；
+- 仅当显式设置 DIRSEARCHPLUS_ALLOW_UNVERIFIED_BINARIES=1 时才允许降级放行。
 """
 
 import hashlib
@@ -16,6 +17,7 @@ from lib.core.logger import logger
 
 # SHA256SUMS 位于仓库根目录（本文件位于 lib/utils/，向上回退两级）
 SUMS_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "SHA256SUMS")
+ALLOW_UNVERIFIED_ENV = "DIRSEARCHPLUS_ALLOW_UNVERIFIED_BINARIES"
 
 
 def _load_expected():
@@ -62,12 +64,18 @@ def verify_binary(path):
         path (str): 待执行的二进制文件路径（相对或绝对）。
 
     Returns:
-        bool: True 表示校验通过或清单不存在（降级放行）；False 表示校验失败。
+        bool: True 表示校验通过（或显式允许未校验执行）；False 表示校验失败。
     """
     expected = _load_expected()
     if expected is None:
-        logger.debug(f"SHA256SUMS 不存在，跳过完整性校验: {path}")
-        return True
+        if os.environ.get(ALLOW_UNVERIFIED_ENV) == "1":
+            logger.warning(f"SHA256SUMS 不存在，按显式配置放行未校验二进制: {path}")
+            return True
+        logger.error(
+            f"完整性校验失败: SHA256SUMS 不存在，禁止执行未校验二进制 {path}；"
+            f"如确需放行请设置 {ALLOW_UNVERIFIED_ENV}=1"
+        )
+        return False
 
     if not os.path.isfile(path):
         logger.error(f"完整性校验失败: {path} 不存在，禁止执行")
