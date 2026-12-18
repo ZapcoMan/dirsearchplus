@@ -9,7 +9,10 @@
 用法: python script/local_test_site.py  (Ctrl+C 停止)
 """
 import json
+import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+_PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 HTML_PAGE = """<!DOCTYPE html>
 <html><head><title>Local Test Portal</title></head>
@@ -52,7 +55,7 @@ SWAGGER_UI_PAGE = b"<html><body><h1>Swagger UI</h1><script src='/v2/api-docs'></
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         # 请求日志写入本地文件，便于与扫描日志对照
-        with open("local_target_access.log", "a") as f:
+        with open(os.path.join(_PROJECT_ROOT, "local_target_access.log"), "a", encoding="utf-8") as f:
             f.write("%s - %s\n" % (self.address_string(), fmt % args))
 
     def do_GET(self):
