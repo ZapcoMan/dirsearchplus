@@ -5,6 +5,8 @@ from urllib.parse import urlparse
 # 引入dirsearch的日志和终端输出模块
 from lib.view.terminal import output
 from lib.view.colors import set_color
+from lib.core.logger import logger
+from lib.core.settings import SCRIPT_PATH
 
 def start_ehole():
     """
@@ -24,7 +26,7 @@ def start_ehole():
     """
     try:
         # 获取当前工作目录
-        path_get = os.getcwd()
+        path_get = SCRIPT_PATH
 
         # 首先读取resources/bypass403_url.txt中的URL用于根目录扫描
         with open(os.path.join(path_get, "resources", "bypass403_url.txt"), 'r') as domains:
@@ -55,8 +57,9 @@ def start_ehole():
             output.new_line(set_color(message, fore="yellow"))
 
             # 读取dir_file_path.txt
-            if os.path.exists('dir_file_path.txt'):
-                with open('dir_file_path.txt') as f:
+            dir_file_path = os.path.join(path_get, 'dir_file_path.txt')
+            if os.path.isfile(dir_file_path):
+                with open(dir_file_path, encoding='utf-8') as f:
                     f1 = f.read().strip()
 
                 # 读取扫描结果文件中的URL
@@ -76,8 +79,8 @@ def start_ehole():
                                 current_time = time.strftime("%H:%M:%S")
                                 message = f"[{current_time}]{url[0]}"
                                 output.new_line(set_color(message, fore="green"))
-                            except:
-                                pass
+                            except (OSError, IndexError) as e:
+                                logger.debug(f"写入 ehole 路径失败或行内无 URL: {e}")
 
             # 尝试读取CSV文件中的URL
             csv_file = os.path.join(reports_dir, domain1 + '.csv')
@@ -105,8 +108,8 @@ def start_ehole():
                             current_time = time.strftime("%H:%M:%S")
                             message = f"[{current_time}]{row[0]}"
                             output.new_line(set_color(message, fore="green"))
-                        except:
-                            pass
+                        except OSError as e:
+                            logger.debug(f"写入 ehole CSV 路径失败: {e}")
                 file_csv.close()
 
             # 检查是否有正常扫描到的URL
@@ -125,7 +128,7 @@ def start_ehole():
 
         # 根据操作系统类型执行不同命令
         win_mac = sys.platform
-        # SHA256 完整性校验：ehole 二进制被篡改/损坏时中止本轮指纹识别（清单缺失时降级放行）
+        # SHA256 完整性校验：清单缺失或未通过时默认中止本轮指纹识别
         from lib.utils.integrity import verify_binary
         ehole_binary = os.path.join(path_get, "lib", "ehole", "ehole.exe" if win_mac == "win32" else "ehole")
         if not verify_binary(ehole_binary):
@@ -163,7 +166,7 @@ def start_ehole():
         output.error(f"扫描过程中发生错误: {str(e)}")
         # 错误发生时，也只扫描根目录的指纹
         try:
-            path_get = os.getcwd()
+            path_get = SCRIPT_PATH
             with open(os.path.join(path_get, "resources", "bypass403_url.txt"), 'r') as domains:
                 domain_url = domains.read().strip()
 
@@ -176,6 +179,13 @@ def start_ehole():
                     f.write(domain_url + '\n')
 
                 win_mac = sys.platform
+                from lib.utils.integrity import verify_binary
+                fallback_binary = os.path.join(
+                    path_get, "lib", "ehole", "ehole.exe" if win_mac == "win32" else "ehole"
+                )
+                if not verify_binary(fallback_binary):
+                    output.error("ehole 二进制完整性校验未通过，回退指纹扫描已中止")
+                    return
                 if win_mac == "darwin":
                     ehole_executable = os.path.join(path_get, "lib", "ehole", "ehole")
                     os.chmod(ehole_executable, 0o755)  # 使用数字权限表示法
