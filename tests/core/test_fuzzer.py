@@ -33,3 +33,26 @@ class TestFuzzerDeduplication(TestCase):
                 thread.join()
 
         self.assertEqual(requester.calls, ["admin"])
+
+    def test_first_callback_exception_is_preserved(self):
+        calls = []
+
+        def first(_response):
+            calls.append("first")
+            raise ValueError("first error")
+
+        def second(_response):
+            calls.append("second")
+            raise RuntimeError("second error")
+
+        fuzzer = Fuzzer(
+            _CountingRequester(),
+            dictionary=None,
+            match_callbacks=[first, second],
+        )
+        with patch.object(Fuzzer, "is_excluded", return_value=False):
+            fuzzer.scan("admin", [])
+
+        self.assertEqual(calls, ["first", "second"])
+        self.assertIsInstance(fuzzer.exc, ValueError)
+        self.assertEqual(str(fuzzer.exc), "first error")
