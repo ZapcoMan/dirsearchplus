@@ -10,7 +10,13 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..'))
 # 引入 dirsearch 的日志模块
 from lib.core.logger import logger, enable_logging
 from lib.core.data import options
+from lib.core.settings import DEFAULT_SUBFINDER_DICT_FILE
 from lib.view.colors import set_color
+
+
+def get_subfinder_binary_name(platform_name):
+    """按平台返回随仓库分发的 subfinder-x 二进制文件名。"""
+    return "subfinder-x.exe" if platform_name in ("win32", "msys") else "subfinder-x"
 
 
 def remove_locked_files(domain):
@@ -44,7 +50,7 @@ def remove_locked_files(domain):
                 print(set_color(f"[{current_time}][-] 删除文件 {os.path.basename(file_path)} 时出错: {str(e)}", "red"))
 
 
-def run_subfinder(domain=None, file=None, deep=5, dict_file="test.txt", fuzz_data=None,
+def run_subfinder(domain=None, file=None, deep=5, dict_file=DEFAULT_SUBFINDER_DICT_FILE, fuzz_data=None,
                   enable_http=False, random_check=False, finger_path="finger.json",
                   next_dict="mini_names.txt"):
     """
@@ -54,7 +60,7 @@ def run_subfinder(domain=None, file=None, deep=5, dict_file="test.txt", fuzz_dat
     remove_locked_files(domain)
     
     # 构建完整的可执行文件路径
-    exe_path = os.path.join(os.path.dirname(__file__), "subfinder-x.exe")
+    exe_path = os.path.join(os.path.dirname(__file__), get_subfinder_binary_name(sys.platform))
     # SHA256 完整性校验：subfinder-x 二进制被篡改/损坏时中止扫描（清单缺失或文件不存在时给出对应提示）
     from lib.utils.integrity import verify_binary
     if not verify_binary(exe_path):
