@@ -18,7 +18,7 @@
 
 from unittest import TestCase
 
-from lib.utils.common import merge_path, uniq, get_valid_filename
+from lib.utils.common import merge_path, sanitize_text, uniq, get_valid_filename
 
 
 class TestCommonUtils(TestCase):
@@ -31,3 +31,13 @@ class TestCommonUtils(TestCase):
     def test_merge_path(self):
         self.assertEqual(merge_path("http://example.com/foo", "bar"), "http://example.com/bar")
         self.assertEqual(merge_path("http://example.com/folder/", "foo/../bar/./"), "http://example.com/folder/bar/")
+
+    def test_sanitize_text(self):
+        raw = "http://user:pass@example.com/path?token=abc123&q=1&key=secret"
+        cleaned = sanitize_text(raw)
+        self.assertNotIn("user:pass", cleaned)
+        self.assertNotIn("abc123", cleaned)
+        self.assertNotIn("secret", cleaned)
+        self.assertIn("token=***", cleaned)
+        self.assertIn("q=1", cleaned)
+        self.assertEqual(sanitize_text(cleaned), cleaned)
