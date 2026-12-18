@@ -1,8 +1,26 @@
+import re
 import sqlite3
 import time
 
 from lib.core.decorators import locked
 from lib.reports.base import FileBaseReport
+
+
+def sanitize_table_name(host):
+    """
+    把主机名清洗为安全的 SQLite 表名。
+
+    仅保留字母、数字、点、横线、下划线，其余字符（包括反引号等标识符注入字符）
+    一律替换为下划线；清洗结果为空时回退为 unknown_host。
+
+    Args:
+        host (str): 从 URL 中提取的主机名。
+
+    Returns:
+        str: 可安全用于 CREATE TABLE / INSERT 的表名。
+    """
+    sanitized = re.sub(r"[^A-Za-z0-9._-]", "_", host or "")
+    return sanitized or "unknown_host"
 
 
 class SQLiteReport(FileBaseReport):
@@ -26,8 +44,8 @@ class SQLiteReport(FileBaseReport):
         created_tables = []
 
         for entry in entries:
-            # 从URL中提取主机名作为表名
-            host = entry.url.split("/")[2]
+            # 从URL中提取主机名作为表名（清洗为安全标识符，防止标识符注入破坏建表语句）
+            host = sanitize_table_name(entry.url.split("/")[2])
             if host not in created_tables:
                 # 如果该主机的表还未创建，则先删除可能存在的同名表，然后创建新表
                 commands.append([f"DROP TABLE IF EXISTS `{host}`"])
