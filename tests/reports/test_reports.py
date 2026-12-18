@@ -20,7 +20,6 @@ import json
 
 from unittest import TestCase
 
-from lib.connection.requester import Requester
 from lib.core.settings import DUMMY_URL, DUMMY_WORD, NEW_LINE, TMP_PATH
 from lib.reports.csv_report import CSVReport
 from lib.reports.json_report import JSONReport
@@ -29,8 +28,23 @@ from lib.reports.plain_text_report import PlainTextReport
 from lib.reports.simple_report import SimpleReport
 from lib.reports.xml_report import XMLReport
 
-requester = Requester()
-test_entries = [requester.request(DUMMY_URL + DUMMY_WORD)]
+
+class FakeResponse:
+    """固定属性的假响应对象，隔离测试对活体网络（example.com）的依赖。
+
+    属性集与 lib/connection/response.py 的 Response 保持一致，
+    覆盖各报告类实际访问的字段（status/length/url/redirect/type）。
+    """
+
+    def __init__(self):
+        self.url = DUMMY_URL + DUMMY_WORD
+        self.status = 404
+        self.length = 648
+        self.type = "text/html"
+        self.redirect = ""
+
+
+test_entries = [FakeResponse()]
 
 
 class TestReports(TestCase):
