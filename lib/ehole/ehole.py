@@ -125,6 +125,12 @@ def start_ehole():
 
         # 根据操作系统类型执行不同命令
         win_mac = sys.platform
+        # SHA256 完整性校验：ehole 二进制被篡改/损坏时中止本轮指纹识别（清单缺失时降级放行）
+        from lib.utils.integrity import verify_binary
+        ehole_binary = os.path.join(path_get, "lib", "ehole", "ehole.exe" if win_mac == "win32" else "ehole")
+        if not verify_binary(ehole_binary):
+            output.error("ehole 二进制完整性校验未通过，指纹识别阶段已中止")
+            return
         if win_mac == "darwin":  # macOS
             current_time = time.strftime("%H:%M:%S")
             message = f"[{current_time}]正在扫描指纹: {domain_url}"
