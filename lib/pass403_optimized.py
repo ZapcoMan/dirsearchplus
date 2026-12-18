@@ -407,12 +407,14 @@ class OptimizedQuery():
     def writeToFile(self):
         """
         将结果批量写入文件
-        文件名为域名.txt
+        文件为 resources/qc_<域名>.txt（与 qc.py 的读取/删除目标保持一致，
+        避免在当前工作目录散落与用户文件同名的文件）
         """
         if not self.results:
             return
 
-        filename = f"{self.domain}.txt"
+        os.makedirs("resources", exist_ok=True)
+        filename = os.path.join("resources", f"qc_{self.domain}.txt")
         with open(filename, "a") as file:
             for result in self.results:
                 line = result['target'] + " " * result['remaining'] + result['info_pure']
