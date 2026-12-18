@@ -27,7 +27,7 @@ from lib.core.installation import (
     DistributionNotFound,
     VersionConflict,
 )
-from lib.core.settings import OPTIONS_FILE
+from lib.core.settings import OPTIONS_FILE, SCRIPT_PATH
 from lib.parse.config import ConfigParser
 from lib.view.colors import set_color
 from lib.view.terminal import output
@@ -38,6 +38,16 @@ init()
 # 不再信任可移动的 tag，也不允许环境变量覆盖为任意分支/SHA。
 PACKER_FUZZER_REPO = 'https://github.com/rtcatc/Packer-Fuzzer.git'
 PACKER_FUZZER_COMMIT = '330feb9250468b72f9fbd7d264efcad8cf2e11de'
+
+# 基于项目根解析运行产物路径，避免依赖启动时的当前工作目录
+BYPASS403_URL_FILE = os.path.join(SCRIPT_PATH, 'resources', 'bypass403_url.txt')
+LIST_403_FILE = os.path.join(SCRIPT_PATH, '403list.txt')
+JS_LIST_403_FILE = os.path.join(SCRIPT_PATH, 'jsfind403list.txt')
+
+
+def _safe_size(path):
+    """文件不存在时返回 0，避免 getsize 抛 FileNotFoundError。"""
+    return os.path.getsize(path) if os.path.isfile(path) else 0
 
 # 运行时开关(--debug/--secure/--insecure)已统一到 lib/parse/cmdline.py，
 # TLS 校验状态由 lib/core/options.py 写入 settings.VERIFY_TLS
@@ -73,7 +83,7 @@ if config.safe_getboolean("options", "check-dependencies", False):
 
 def bypass():
     """优化的403bypass函数"""
-    with open('resources/bypass403_url.txt') as f:
+    with open(BYPASS403_URL_FILE, encoding='utf-8') as f:
         bypass403_url = f.read().strip()
 
     # 收集所有需要处理的路径
@@ -111,8 +121,8 @@ def run_bypass403():
     if not options.get("bypass"):
         return
 
-    size = os.path.getsize('403list.txt')
-    size_js = os.path.getsize('jsfind403list.txt')
+    size = _safe_size(LIST_403_FILE)
+    size_js = _safe_size(JS_LIST_403_FILE)
 
     if size == 0 and size_js == 0:
         current_time = time.strftime("%H:%M:%S")
@@ -129,7 +139,7 @@ def run_bypass403():
     print(set_color(message, fore="green"), end='')
 
     # 处理403list.txt路径
-    with open('403list.txt',) as f1:
+    with open(LIST_403_FILE, encoding='utf-8') as f1:
         list_403 = f1.readlines()
     for path_403 in list_403:
         path_403 = path_403.replace('\n', '').replace('\r', '')
@@ -141,7 +151,7 @@ def run_bypass403():
     # 处理jsfind403list.txt路径，使用优化模式
     if size_js > 0:
         try:
-            with open('jsfind403list.txt') as js1:
+            with open(JS_LIST_403_FILE, encoding='utf-8') as js1:
                 jsf = js1.readlines()
 
             # 收集所有JS发现的URL和路径
@@ -230,8 +240,8 @@ def ehole():
 
 
 def hhh():
-    open("403list.txt", 'w').close()
-    open('jsfind403list.txt','w').close()
+    open(LIST_403_FILE, 'w').close()
+    open(JS_LIST_403_FILE, 'w').close()
 
 def swagger_scan():
     # 检查 --swagger 模块开关
@@ -375,8 +385,8 @@ def packer_fuzzer():
 
     try:
         # 检查 resources/bypass403_url.txt 文件是否存在并读取URL
-        if os.path.exists('resources/bypass403_url.txt'):
-            with open('resources/bypass403_url.txt', 'r') as f:
+        if os.path.isfile(BYPASS403_URL_FILE):
+            with open(BYPASS403_URL_FILE, 'r', encoding='utf-8') as f:
                 url = f.read().strip()
 
             if url:
@@ -385,7 +395,7 @@ def packer_fuzzer():
                 print(set_color(message, fore="blue"), end='')
                 # 检查是否已经安装了 Packer-Fuzzer
                 # 更新路径为 script/Packer-Fuzzer
-                packer_fuzzer_base_dir = os.path.join(os.getcwd(), 'lib')
+                packer_fuzzer_base_dir = os.path.join(SCRIPT_PATH, 'lib')
                 packer_fuzzer_dir = os.path.join(packer_fuzzer_base_dir, 'Packer-Fuzzer')
 
                 if not os.path.exists(packer_fuzzer_dir):
@@ -433,7 +443,7 @@ def packer_fuzzer():
                 os.makedirs(os.path.join(packer_fuzzer_dir, 'logs'), exist_ok=True)
 
                 # 使用项目根目录下的.venv虚拟环境
-                project_root = os.getcwd()
+                project_root = SCRIPT_PATH
                 current_time = time.strftime("%H:%M:%S")
                 message =  f"\n[{current_time}] 使用项目根目录下的.venv虚拟环境: {project_root}" + Style.RESET_ALL
                 print(set_color(message, fore="blue"), end='')
@@ -578,8 +588,8 @@ def subfinder_scan():
     
     try:
         # 检查 resources/bypass403_url.txt 文件是否存在并读取URL
-        if os.path.exists('resources/bypass403_url.txt'):
-            with open('resources/bypass403_url.txt', 'r') as f:
+        if os.path.isfile(BYPASS403_URL_FILE):
+            with open(BYPASS403_URL_FILE, 'r', encoding='utf-8') as f:
                 url = f.read().strip()
 
             if url:
