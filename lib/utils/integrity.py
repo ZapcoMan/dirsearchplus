@@ -69,6 +69,10 @@ def verify_binary(path):
         logger.debug(f"SHA256SUMS 不存在，跳过完整性校验: {path}")
         return True
 
+    if not os.path.isfile(path):
+        logger.error(f"完整性校验失败: {path} 不存在，禁止执行")
+        return False
+
     rel = os.path.relpath(os.path.abspath(path), os.path.dirname(SUMS_FILE)).replace("\\", "/")
     expected_hash = expected.get(rel)
 
