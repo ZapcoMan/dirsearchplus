@@ -27,6 +27,7 @@ from lib.core.decorators import cached
 from lib.core.exceptions import RequestException
 from lib.core.logger import logger
 from lib.core.settings import (
+    RATE_LIMIT_WAIT_TIMEOUT,
     RATE_UPDATE_DELAY,
     READ_RESPONSE_ERROR_REGEX,
     SCRIPT_PATH,
@@ -35,23 +36,12 @@ from lib.core.settings import (
 from lib.core.structures import CaseInsensitiveDict
 from lib.connection.dns import cached_getaddrinfo
 from lib.connection.response import Response
-from lib.utils.common import safequote
+from lib.utils.common import safequote, sanitize_text
 from lib.utils.file import FileUtils
 from lib.utils.mimetype import guess_mimetype
 
 # 使用自定义的 socket.getaddrinfo 方法以支持 DNS 缓存功能
 socket.getaddrinfo = cached_getaddrinfo
-
-def _sanitize_text(value):
-    """移除 URL/凭据中的 userinfo 与敏感查询参数值，避免日志泄露。"""
-    text = str(value)
-    text = re.sub(r"(?<=//)[^/@\s]+@", "***@", text)
-    text = re.sub(
-        r"(?i)([?&](?:token|password|secret|key|auth|apikey|api_key|access_token|refresh_token)=)[^&#\s]+",
-        r"\1***",
-        text,
-    )
-    return text
 
 
 class HTTPBearerAuth(AuthBase):
@@ -177,17 +167,17 @@ class Requester:
         if not proxy:
             return
 
-        logger.debug(f"Attempting to set proxy: {proxy}")
+        logger.debug(f"Attempting to set proxy: {sanitize_text(proxy)}")
 
         # 如果没有协议前缀，默认使用 http 协议
         if not proxy.startswith(PROXY_SCHEMES):
             proxy = f"http://{proxy}"
-            logger.debug(f"Proxy scheme added: {proxy}")
+            logger.debug(f"Proxy scheme added: {sanitize_text(proxy)}")
 
         # 如果存在代理认证凭据并且 URL 中不含认证信息，则插入认证凭据
         if self._proxy_cred and "@" not in proxy:
             proxy = proxy.replace("://", f"://{self._proxy_cred}@", 1)
-            logger.debug(f"Proxy credentials added: {proxy}")
+            logger.debug(f"Proxy credentials added: {sanitize_text(proxy)}")
 
         # 同时为 HTTP 和 HTTPS 设置代理
         self.session.proxies = {
@@ -195,11 +185,14 @@ class Requester:
             "https": proxy
         }
 
-        logger.debug(f"Proxy set successfully for both HTTP and HTTPS: {proxy}")
+        logger.debug(f"Proxy set successfully for both HTTP and HTTPS: {sanitize_text(proxy)}")
 
         # 对于 SOCKS4a 代理提供额外调试信息
         if "socks4a" in proxy.lower():
-            logger.info(f"Using SOCKS4a proxy: {proxy}. Note: SOCKS4a may require additional configuration.")
+            logger.info(
+                f"Using SOCKS4a proxy: {sanitize_text(proxy)}. "
+                "Note: SOCKS4a may require additional configuration."
+            )
 
     def set_proxy_auth(self, credential):
         """
@@ -224,11 +217,8 @@ class Requester:
         Raises:
             RequestException: 当请求失败时抛出异常
         """
-        # 控制请求频率不超过最大限制
-        while self.is_rate_exceeded():
-            time.sleep(0.1)
-
-        self.increase_rate()
+        # 控制请求频率不超过最大限制（原子等待，避免并发突破上限）
+        self.wait_for_rate_slot()
 
         err_msg = None
 
@@ -271,22 +261,22 @@ class Requester:
 
                 # 构造日志消息记录请求详情（URL 与重定向地址均脱敏）
                 log_msg = (
-                    f'"{options["http_method"]} {_sanitize_text(response.url)}" '
+                    f'"{options["http_method"]} {sanitize_text(response.url)}" '
                     f'{response.status} - {response.length}B'
                 )
 
                 if response.redirect:
-                    log_msg += f" - LOCATION: {_sanitize_text(response.redirect)}"
+                    log_msg += f" - LOCATION: {sanitize_text(response.redirect)}"
 
                 logger.info(log_msg)
 
                 return response
 
             except Exception as e:
-                safe_url = _sanitize_text(url)
-                safe_netloc = _sanitize_text(urlparse(url).netloc)
-                safe_proxy = _sanitize_text(proxy) if proxy else str(proxy)
-                safe_error = _sanitize_text(str(e))
+                safe_url = sanitize_text(url)
+                safe_netloc = sanitize_text(urlparse(url).netloc)
+                safe_proxy = sanitize_text(proxy) if proxy else str(proxy)
+                safe_error = sanitize_text(str(e))
                 logger.debug(f"Request failed ({type(e).__name__}): {safe_error}")
 
                 # 分析具体异常类型并构造对应错误信息
@@ -341,11 +331,24 @@ class Requester:
             self._prune_rate()
             return len(self._rate) >= max_rate
 
-    def decrease_rate(self):
-        """兼容旧调用：移除一个最早的窗口内请求记录。"""
-        with self._rate_lock:
-            if self._rate:
-                self._rate.popleft()
+    def wait_for_rate_slot(self):
+        """等待并占用一个请求槽位，超过配置时限后抛出 RequestException。"""
+        max_rate = options["max_rate"]
+        if not max_rate or max_rate <= 0:
+            return
+
+        deadline = time.monotonic() + RATE_LIMIT_WAIT_TIMEOUT
+        while True:
+            with self._rate_lock:
+                self._prune_rate()
+                if len(self._rate) < max_rate:
+                    self._rate.append(time.monotonic())
+                    return
+            if time.monotonic() >= deadline:
+                raise RequestException(
+                    f"Rate limit wait timeout after {RATE_LIMIT_WAIT_TIMEOUT}s"
+                )
+            time.sleep(0.1)
 
     def increase_rate(self):
         """记录一次请求时间戳，无需为每次请求创建计时器线程。"""
