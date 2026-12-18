@@ -73,7 +73,7 @@ python dirsearchplus.py -u "http://www.example.com/" -p
 注意：
 
 - 如果提示模块已安装但仍报错，请删除 `/Packer-Fuzzer` 目录下的 `venv` 文件夹后重新运行。
-- 首次启用时若本地无该模块，会从 GitHub 浅克隆；建议设置环境变量 `PACKER_FUZZER_REF` 锁定标签/分支或提交 SHA，以降低动态克隆的供应链风险。
+- 首次启用时若本地无该模块，会从 GitHub 浅克隆；**默认锁定稳定 tag `v2.0.1`**，不再跟踪上游默认分支。如需切换版本，可通过环境变量 `PACKER_FUZZER_REF` 覆盖为其他标签/分支名或提交 SHA。
 
 ## Swagger 扫描 (--swagger)
 
