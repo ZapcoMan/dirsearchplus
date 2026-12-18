@@ -46,7 +46,8 @@ if sys.version_info < (3, 7):
     sys.exit(1)
 
 config = ConfigParser()
-config.read(OPTIONS_FILE)
+# config.ini 含中文注释（UTF-8），显式指定编码，避免 Windows GBK 默认编码下解析崩溃
+config.read(OPTIONS_FILE, encoding="utf-8")
 
 if config.safe_getboolean("options", "check-dependencies", False):
     try:

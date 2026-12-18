@@ -275,7 +275,8 @@ def parse_config(opt):
         argparse.Namespace: 合并了配置文件和命令行参数的结果对象
     """
     config = ConfigParser()
-    config.read(opt.config)
+    # 与主入口保持一致：显式以 UTF-8 读取，避免 Windows GBK 默认编码下解析崩溃
+    config.read(opt.config, encoding="utf-8")
 
     # 通用设置
     opt.thread_count = opt.thread_count or config.safe_getint(
