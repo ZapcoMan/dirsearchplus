@@ -12,6 +12,7 @@ import re
 import requests
 import threading
 import time
+from collections import deque
 
 from requests.adapters import HTTPAdapter
 from requests.auth import AuthBase, HTTPBasicAuth, HTTPDigestAuth
@@ -38,10 +39,19 @@ from lib.utils.common import safequote
 from lib.utils.file import FileUtils
 from lib.utils.mimetype import guess_mimetype
 
-# 禁用 urllib3 的 InsecureRequestWarning 警告
-disable_warnings()
 # 使用自定义的 socket.getaddrinfo 方法以支持 DNS 缓存功能
 socket.getaddrinfo = cached_getaddrinfo
+
+def _sanitize_text(value):
+    """移除 URL/凭据中的 userinfo 与敏感查询参数值，避免日志泄露。"""
+    text = str(value)
+    text = re.sub(r"(?<=//)[^/@\s]+@", "***@", text)
+    text = re.sub(
+        r"(?i)([?&](?:token|password|secret|key|auth|apikey|api_key|access_token|refresh_token)=)[^&#\s]+",
+        r"\1***",
+        text,
+    )
+    return text
 
 
 class HTTPBearerAuth(AuthBase):
@@ -70,7 +80,7 @@ class Requester:
     Attributes:
         _url (str): 目标 URL 基础路径
         _proxy_cred (str): 代理认证凭据
-        _rate (int): 当前请求速率计数
+        _rate (deque): 最近一秒内的请求时间戳队列
         headers (CaseInsensitiveDict): HTTP 请求头字典
         agents (list): 用户代理列表
         session (requests.Session): requests 库会话对象
@@ -80,12 +90,15 @@ class Requester:
         """初始化 Requester 实例"""
         self._url = None
         self._proxy_cred = None
-        self._rate = 0
+        self._rate = deque()
+        self._rate_lock = threading.Lock()
         self.headers = CaseInsensitiveDict(options["headers"])
         self.agents = []
         self.session = requests.Session()
-        # 跟随统一 TLS 开关（--secure / DIRSEARCHPLUS_VERIFY_TLS=1 才会校验证书）
+        # 跟随统一 TLS 开关：默认校验证书；仅在显式关闭时抑制不安全警告
         self.session.verify = settings.VERIFY_TLS
+        if not settings.VERIFY_TLS:
+            disable_warnings()
         self.session.cert = (
             options["cert_file"],
             options["key_file"],
@@ -256,51 +269,63 @@ class Requester:
 
                 response = Response(response)
 
-                # 构造日志消息记录请求详情
-                log_msg = f'"{options["http_method"]} {response.url}" {response.status} - {response.length}B'
+                # 构造日志消息记录请求详情（URL 与重定向地址均脱敏）
+                log_msg = (
+                    f'"{options["http_method"]} {_sanitize_text(response.url)}" '
+                    f'{response.status} - {response.length}B'
+                )
 
                 if response.redirect:
-                    log_msg += f" - LOCATION: {response.redirect}"
+                    log_msg += f" - LOCATION: {_sanitize_text(response.redirect)}"
 
                 logger.info(log_msg)
 
                 return response
 
             except Exception as e:
-                logger.exception(e)
-                logger.debug(f"Detailed error information: {str(type(e))}: {str(e)}")
+                safe_url = _sanitize_text(url)
+                safe_netloc = _sanitize_text(urlparse(url).netloc)
+                safe_proxy = _sanitize_text(proxy) if proxy else str(proxy)
+                safe_error = _sanitize_text(str(e))
+                logger.debug(f"Request failed ({type(e).__name__}): {safe_error}")
 
                 # 分析具体异常类型并构造对应错误信息
                 if isinstance(e, socket.gaierror):
-                    err_msg = f"DNS resolution failed for {urlparse(url).netloc}: {str(e)}"
+                    err_msg = f"DNS resolution failed for {safe_netloc}: {safe_error}"
                 elif "SSLError" in str(type(e)):
-                    err_msg = f"SSL error connecting to {url}: {str(e)}"
+                    err_msg = f"SSL error connecting to {safe_url}: {safe_error}"
                 elif "TooManyRedirects" in str(type(e)):
-                    err_msg = f"Too many redirects: {url}"
+                    err_msg = f"Too many redirects: {safe_url}"
                 elif "ProxyError" in str(type(e)):
-                    err_msg = f"Proxy error with {proxy}: {str(e)}"
+                    err_msg = f"Proxy error with {safe_proxy}: {safe_error}"
                     # 移除无效代理以防再次使用
                     if proxy in options["proxies"] and len(options["proxies"]) > 1:
                         options["proxies"].remove(proxy)
                 elif "InvalidURL" in str(type(e)):
-                    err_msg = f"Invalid URL: {url}"
+                    err_msg = f"Invalid URL: {safe_url}"
                 elif "InvalidProxyURL" in str(type(e)):
-                    err_msg = f"Invalid proxy URL: {proxy}"
+                    err_msg = f"Invalid proxy URL: {safe_proxy}"
                 elif "ConnectionError" in str(type(e)):
-                    err_msg = f"Connection failed to {urlparse(url).netloc}: {str(e)}"
+                    err_msg = f"Connection failed to {safe_netloc}: {safe_error}"
                 elif re.search(READ_RESPONSE_ERROR_REGEX, str(e)):
-                    err_msg = f"Failed to read response body: {url}"
+                    err_msg = f"Failed to read response body: {safe_url}"
                 elif "Timeout" in str(type(e)) or isinstance(e, (http.client.IncompleteRead, socket.timeout)):
-                    err_msg = f"Request timeout after {options['timeout']}s: {url}"
+                    err_msg = f"Request timeout after {options['timeout']}s: {safe_url}"
                     # 特别提示 SOCKS4a 可能需要更长超时时间或额外配置
                     if proxy and "socks4a" in proxy.lower():
                         err_msg += " (SOCKS4a might require longer timeout or additional configuration)"
                 else:
                     err_msg = (
-                        f"Request failed: {url} - {str(type(e))}: {str(e)}"
+                        f"Request failed: {safe_url} - {str(type(e))}: {safe_error}"
                     )
 
         raise RequestException(err_msg)
+
+    def _prune_rate(self):
+        """清理一秒窗口之外的请求时间戳（调用方需持有 _rate_lock）。"""
+        now = time.monotonic()
+        while self._rate and now - self._rate[0] >= 1:
+            self._rate.popleft()
 
     def is_rate_exceeded(self):
         """
@@ -309,16 +334,24 @@ class Requester:
         Returns:
             bool: True 表示已超出限制，False 表示未超出
         """
-        return self._rate >= options["max_rate"] > 0
+        max_rate = options["max_rate"]
+        if not max_rate or max_rate <= 0:
+            return False
+        with self._rate_lock:
+            self._prune_rate()
+            return len(self._rate) >= max_rate
 
     def decrease_rate(self):
-        """减少当前请求速率计数"""
-        self._rate -= 1
+        """兼容旧调用：移除一个最早的窗口内请求记录。"""
+        with self._rate_lock:
+            if self._rate:
+                self._rate.popleft()
 
     def increase_rate(self):
-        """增加当前请求速率计数并在一秒后自动减一"""
-        self._rate += 1
-        threading.Timer(1, self.decrease_rate).start()
+        """记录一次请求时间戳，无需为每次请求创建计时器线程。"""
+        with self._rate_lock:
+            self._prune_rate()
+            self._rate.append(time.monotonic())
 
     @property
     @cached(RATE_UPDATE_DELAY)
@@ -329,4 +362,6 @@ class Requester:
         Returns:
             int: 当前每秒请求数量
         """
-        return self._rate
+        with self._rate_lock:
+            self._prune_rate()
+            return len(self._rate)
