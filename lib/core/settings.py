@@ -39,10 +39,13 @@ IS_WINDOWS = sys.platform in ("win32", "msys")
 # 默认编码方式
 DEFAULT_ENCODING = "utf-8"
 
-# TLS 证书校验开关：默认关闭，以兼容自签名/内网目标（保持既有行为）；
-# 可通过 --secure 或环境变量 DIRSEARCHPLUS_VERIFY_TLS=1 开启校验，
-# --insecure / DIRSEARCHPLUS_INSECURE=1 及命令行解析层会覆盖此默认值
-VERIFY_TLS = os.environ.get("DIRSEARCHPLUS_VERIFY_TLS") == "1"
+# TLS 证书校验开关：默认开启；
+# 显式 --insecure、DIRSEARCHPLUS_INSECURE=1 或 DIRSEARCHPLUS_VERIFY_TLS=0 才会关闭校验，
+# 命令行解析层（--secure/--insecure）优先级高于环境变量
+VERIFY_TLS = (
+    os.environ.get("DIRSEARCHPLUS_INSECURE") != "1"
+    and os.environ.get("DIRSEARCHPLUS_VERIFY_TLS") != "0"
+)
 
 # 操作系统换行符
 NEW_LINE = os.linesep
