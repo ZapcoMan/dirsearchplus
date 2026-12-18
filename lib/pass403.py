@@ -3,6 +3,7 @@ from colorama import init, Fore, Style
 from pyfiglet import Figlet
 from requests.packages import urllib3
 
+from lib.core import settings
 from lib.view.terminal import output
 from lib.view.colors import set_color
 
@@ -275,7 +276,7 @@ class Query():
         retries = 0
         while retries <= self.max_retries:
             try:
-                response = self.session.request(method, url, timeout=self.timeout, verify=False, **kwargs)
+                response = self.session.request(method, url, timeout=self.timeout, verify=settings.VERIFY_TLS, **kwargs)
                 return response
             except requests.RequestException as e:
                 retries += 1
