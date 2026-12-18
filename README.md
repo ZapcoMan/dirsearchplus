@@ -52,7 +52,7 @@ dirsearchPlus 是一个增强版的 Web 路径扫描工具，在原版 [dirsearc
 ## 🔄 运行流程
 
 ```
-目录扫描 → 保存 403 状态路径 → JS 信息收集 → 403 绕过测试 → 指纹识别 → Packer-Fuzzer → 子域名爆破
+目录扫描 → JS 信息收集 → 403 绕过测试 → 指纹识别 → Packer-Fuzzer → 子域名爆破 → Swagger 扫描
 ```
 
 各阶段以流水线方式串联：**单个阶段异常（含 `sys.exit`）不会中断整条流水线**，并会输出每个阶段的耗时。
@@ -79,8 +79,8 @@ pip install -r requirements-browser.txt
 # 基础目录扫描
 python dirsearchplus.py -u "http://www.example.com/"
 
-# 分别启用 403 绕过 / JS 收集 / 子域名爆破
-python dirsearchplus.py -u "http://www.example.com/" -b yes -j yes -d yes
+# 分别启用 403 绕过 / JS 收集 / 子域名爆破（模块开关为布尔参数，直接写出即启用）
+python dirsearchplus.py -u "http://www.example.com/" -b -j --subfinder
 
 # 一键启用所有模块
 python dirsearchplus.py -u "http://www.example.com/" -a
@@ -99,13 +99,13 @@ python dirsearchplus.py -u https://target.com -a -r --deep-recursive \
 
 ## ⚙️ 运行开关与安全选项
 
-在 dirsearch 原有参数之外，本工具额外提供运行时开关，用于日志、TLS 校验和外部依赖来源控制。这些开关会在启动时从命令行参数中摘除，不与 dirsearch 的参数解析冲突；也可通过环境变量设置。
+在 dirsearch 原有参数之外，本工具额外提供运行时开关，用于日志、TLS 校验和外部依赖来源控制。这些开关已并入统一的命令行解析（可通过 `--help` 查看），与其他参数一同解析；也可通过环境变量设置。
 
 | 开关 / 环境变量 | 说明 |
 | --- | --- |
 | `--debug` 或 `DIRSEARCHPLUS_DEBUG=1` | 启用控制台调试日志（将内部 logger 输出到终端），便于定位各阶段错误 |
-| `--secure` 或 `DIRSEARCHPLUS_VERIFY_TLS=1` | 开启 TLS 证书校验（`verify=True`） |
-| `--insecure` 或 `DIRSEARCHPLUS_INSECURE=1` | 显式关闭 TLS 证书校验（即扫描器默认行为，便于测试自签名/异常证书站点） |
+| `--secure` 或 `DIRSEARCHPLUS_VERIFY_TLS=1` | 开启 TLS 证书校验，对全部扫描请求生效（主扫描引擎、403 绕过、Swagger 等统一跟随） |
+| `--insecure` 或 `DIRSEARCHPLUS_INSECURE=1` | 显式关闭 TLS 证书校验（即扫描器默认行为，便于测试自签名/异常证书站点）；与 `--secure` 互斥，同时传入会报错 |
 | `PACKER_FUZZER_REF` | 锁定 Packer-Fuzzer 运行时克隆所使用的标签/分支名或提交 SHA，降低动态克隆的供应链风险 |
 
 > **TLS 校验默认关闭**（便于安全测试场景）。若你的测试不需要绕过证书，推荐加上 `--secure` 提升安全性。
@@ -117,7 +117,7 @@ python dirsearchplus.py -u "https://www.example.com/" -a --debug --secure
 
 ```powershell
 # 锁定 Packer-Fuzzer 版本后再启用该模块
-$env:PACKER_FUZZER_REF="v2.0"; python dirsearchplus.py -u "https://www.example.com/" -p yes
+$env:PACKER_FUZZER_REF="v2.0"; python dirsearchplus.py -u "https://www.example.com/" -p
 ```
 
 ---
@@ -186,14 +186,16 @@ $env:DIRSEARCHPLUS_CLASH_SECRET="你的密钥"; python dirsearchplus.py -u "http
 | 模块 | 启用参数 | 作用 |
 |------|----------|------|
 | 目录扫描 | 默认 | 基于 dirsearch 的路径/目录爆破 |
-| 403 绕过 | `-b yes` | 对 403 状态路径进行绕过测试 |
-| JS 信息收集 | `-j yes` | 从 JS 中提取 URL / 子域名 / 敏感信息 |
-| 指纹识别 | `-z yes` | 使用 EHole 识别技术框架 |
-| Packer-Fuzzer | `-p yes` | 前端打包器检测与模糊测试 |
-| Swagger 扫描 | `--swagger yes` | Swagger 接口未授权访问测试 |
-| 子域名爆破 | `-d yes` | 使用 SubFinder 爆破子域名 |
+| 403 绕过 | `-b` / `--bypass` | 对 403 状态路径进行绕过测试 |
+| JS 信息收集 | `-j` / `--jsfind` | 从 JS 中提取 URL / 子域名 / 敏感信息 |
+| 指纹识别 | `-z` / `--fingerprint` | 使用 EHole 识别技术框架 |
+| Packer-Fuzzer | `-p` / `--packer-fuzzer` | 前端打包器检测与模糊测试 |
+| Swagger 扫描 | `--swagger` | Swagger 接口未授权访问测试 |
+| 子域名爆破 | `--subfinder` | 使用 SubFinder 爆破子域名 |
 | 参数污染 / SSRF / 动态 API | 随流水线自动 | 深度漏洞探测 |
 | 全模块启动 | `-a` / `--all` | 一键启用上述所有模块 |
+
+> 自 v1.5.13 起模块开关均为布尔参数（写出即启用），旧式 `-b yes` 写法仍兼容。注意 `-d` 是 dirsearch 的请求数据参数，与子域名无关，子域名请用 `--subfinder`。
 
 👉 每个模块的详细用法、单路径绕过、注意事项见：**[docs/modules.md](docs/modules.md)**
 👉 框架专用字典、API 响应过滤与认证策略见：**[docs/api-scanning.md](docs/api-scanning.md)**
@@ -205,7 +207,7 @@ $env:DIRSEARCHPLUS_CLASH_SECRET="你的密钥"; python dirsearchplus.py -u "http
 ```
 dirsearchplus/
 ├── dirsearchplus.py            # 主入口（流水线编排 + 运行时开关）
-├── config.ini / options.ini    # 扫描配置
+├── config.ini                 # 扫描配置（含 [options] 依赖检查段与 [clash] 段）
 ├── requirements.txt            # 核心依赖
 ├── requirements-browser.txt    # 可选浏览器/报表依赖（Swagger）
 ├── db/                         # 字典、黑/白名单
@@ -303,5 +305,5 @@ pytest tests/utils -v         # 运行指定目录
 </a>
 
 ---
-*最后更新时间：2026-10-07*
-*最近变更：稳定性与安全加固（[1.5.12]，详见 [docs/changelog.md](docs/changelog.md)）*
+*最后更新时间：2026-12-18*
+*最近变更：命令行选项整合与 TLS 开关修复（[1.5.13]，详见 [docs/changelog.md](docs/changelog.md)）*
