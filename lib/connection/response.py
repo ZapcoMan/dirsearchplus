@@ -41,9 +41,9 @@ class Response:
         for chunk in response.iter_content(chunk_size=ITER_CHUNK_SIZE):
             self.body += chunk
 
-            # 当达到最大响应大小或检测到二进制内容时停止读取
+            # 仅检测当前 chunk，避免对累积 body 反复全量扫描；最终解码前仍会整体检测一次
             if len(self.body) >= MAX_RESPONSE_SIZE or (
-                "content-length" in self.headers and is_binary(self.body)
+                "content-length" in self.headers and is_binary(chunk)
             ):
                 break
 
