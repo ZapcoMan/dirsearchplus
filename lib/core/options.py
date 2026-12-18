@@ -8,11 +8,22 @@ from lib.core.settings import (
     OUTPUT_FORMATS,
     SCRIPT_PATH,
 )
+from lib.core import settings
 from lib.parse.cmdline import parse_arguments
 from lib.parse.config import ConfigParser
 from lib.parse.headers import HeadersParser
 from lib.utils.common import iprange, uniq
 from lib.utils.file import File, FileUtils
+
+
+def write_bypass403_url_file(url):
+    """把首个目标 URL 写入 resources/bypass403_url.txt，供下游子模块读取。
+
+    仅在启动初始化时调用一次，避免解析参数时反复清空/重写该文件。
+    """
+    os.makedirs("resources", exist_ok=True)
+    with open("resources/bypass403_url.txt", "w") as f:
+        f.write(url or "")
 
 
 def parse_options():
@@ -24,43 +35,45 @@ def parse_options():
     返回值:
         dict: 经过处理后的所有配置项组成的字典
     """
-    os.makedirs('resources', exist_ok=True)
-    open("resources/bypass403_url.txt", 'w').close()
     opt = parse_config(parse_arguments())
 
-    # 如果启用了-all选项，则将所有模块设置为"yes"
-    if opt.all_modules:
-        opt.bypass = ["yes"]
-        opt.jsfind = ["yes"]
-        opt.zwsb = ["yes"]
-        opt.packer_fuzzer = ["yes"]
-        opt.swagger = ["yes"]
+    # 运行时开关优先级：命令行 > 环境变量 > settings 默认值
+    if opt.insecure:
+        settings.VERIFY_TLS = False
+    elif opt.secure:
+        settings.VERIFY_TLS = True
+    elif os.environ.get("DIRSEARCHPLUS_INSECURE") == "1":
+        settings.VERIFY_TLS = False
+    opt.debug_mode = bool(opt.debug_mode) or os.environ.get("DIRSEARCHPLUS_DEBUG") == "1"
 
-    if opt.session_file:
-        return vars(opt)
+    # 如果启用了-all选项，则将所有模块设置为开启
+    if opt.all_modules:
+        opt.bypass = True
+        opt.jsfind = True
+        opt.fingerprint = True
+        opt.packer_fuzzer = True
+        opt.swagger = True
+        opt.subfinder = True
 
     opt.http_method = opt.http_method.upper()
 
-    # 设置 URLs 来源：从文件读取、CIDR 地址段、标准输入或原始请求文件
-    if opt.url_file:
-        fd = _access_file(opt.url_file)
-        opt.urls = fd.get_lines()
-    elif opt.cidr:
-        opt.urls = iprange(opt.cidr)
-    elif opt.stdin_urls:
-        opt.urls = sys.stdin.read().splitlines(0)
-    elif opt.raw_file:
-        _access_file(opt.raw_file)
-    elif not opt.urls:
-        print("缺少URL目标，请尝试使用 -u <url>")
-        #opt.urls="http://www.baidu.com"
-        exit(1)
-    # 下游模块(403绕过/指纹/Packer-Fuzzer/子域名)均按单个URL读取该文件，
-    # 使用首个目标避免多URL被"".join粘连成非法字符串
-    bypass403_url = opt.urls[0] if opt.urls else ""
-    with open('resources/bypass403_url.txt','w') as f:
-        f.write(bypass403_url)
+    # 会话恢复模式无需目标与字典，但仍继续做字段归一化，避免与其他模式行为不一致
+    if not opt.session_file:
+        # 设置 URLs 来源：从文件读取、CIDR 地址段、标准输入或原始请求文件
+        if opt.url_file:
+            fd = _access_file(opt.url_file)
+            opt.urls = fd.get_lines()
+        elif opt.cidr:
+            opt.urls = iprange(opt.cidr)
+        elif opt.stdin_urls:
+            opt.urls = sys.stdin.read().splitlines(0)
+        elif opt.raw_file:
+            _access_file(opt.raw_file)
+        elif not opt.urls:
+            print("缺少URL目标，请尝试使用 -u <url>")
+            exit(1)
 
+    opt.urls = opt.urls or []
 
     if not opt.raw_file:
         opt.urls = uniq(opt.urls)
@@ -70,15 +83,16 @@ def parse_options():
         print("警告：未指定扩展名！")
 
     # 必须提供至少一个字典文件
-    if not opt.wordlists:
+    if not opt.session_file and not opt.wordlists:
         print("未提供字典文件，请尝试使用 -w <字典文件>")
         exit(1)
 
-    opt.wordlists = tuple(wordlist.strip() for wordlist in opt.wordlists.split(","))
+    if opt.wordlists:
+        opt.wordlists = tuple(wordlist.strip() for wordlist in opt.wordlists.split(","))
 
-    # 检查每个字典文件是否存在且可读
-    for dict_file in opt.wordlists:
-        _access_file(dict_file)
+        # 检查每个字典文件是否存在且可读
+        for dict_file in opt.wordlists:
+            _access_file(dict_file)
 
     # 线程数量必须大于零
     if opt.thread_count < 1:
