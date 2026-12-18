@@ -74,6 +74,7 @@ python dirsearchplus.py -u "http://www.example.com/" -p
 
 - 如果提示模块已安装但仍报错，请删除 `/Packer-Fuzzer` 目录下的 `venv` 文件夹后重新运行。
 - 首次启用时若本地无该模块，会从 GitHub 浅克隆；**默认锁定稳定 tag `v2.0.1`**，不再跟踪上游默认分支。如需切换版本，可通过环境变量 `PACKER_FUZZER_REF` 覆盖为其他标签/分支名或提交 SHA。
+- 已知上游遗留风险：其内嵌工具代码存在 `os.popen('md5 %s' % file_path)` 命令拼接写法（`lib/Packer-Fuzzer/lib/common/utils.py`）。当前调用方为内部复制目录流程，`file_path` 来源受控、不可被远端直接注入；且该目录由克隆产生，本地修补会在重新克隆时被上游覆盖，故不做本地 patch，仅在此标注。
 
 ## Swagger 扫描 (--swagger)
 
