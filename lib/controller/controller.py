@@ -325,21 +325,24 @@ class Controller:
             parsed = parsed._replace(netloc=netloc_without_cred)
             self.requester.set_auth("basic", cred)
 
-        host = parsed.netloc.split(":")[0]
+        # 用 urlparse 解析主机与端口，正确处理 IPv6 字面量（如 [::1]:8080）
+        host = parsed.hostname or ""
+        url_host = f"[{host}]" if ":" in host else host
 
         if parsed.scheme not in (UNKNOWN, "https", "http"):
             raise InvalidURLException(f"Unsupported URI scheme: {parsed.scheme}")
 
         # If no port specified, set default (80, 443)
         try:
-            port = int(parsed.netloc.split(":")[1])
-
-            if not 0 < port < 65536:
-                raise ValueError
-        except IndexError:
-            port = STANDARD_PORTS.get(parsed.scheme, None)
+            port = parsed.port
         except ValueError:
-            port = parsed.netloc.split(":")[1]
+            raise InvalidURLException(
+                f"Invalid port number: {parsed.netloc.rsplit(':', 1)[-1]}"
+            )
+
+        if port is None:
+            port = STANDARD_PORTS.get(parsed.scheme, None)
+        elif not 0 < port < 65536:
             raise InvalidURLException(f"Invalid port number: {port}")
 
         if options["ip"]:
@@ -358,7 +361,7 @@ class Controller:
             scheme = detect_scheme(host, 443)
             port = STANDARD_PORTS[scheme]
 
-        self.url = f"{scheme}://{host}"
+        self.url = f"{scheme}://{url_host}"
 
         if port != STANDARD_PORTS[scheme]:
             self.url += f":{port}"
@@ -501,10 +504,10 @@ class Controller:
 
         output.status_report(response, options["full_url"])
 
-        # 如果状态码是403，写入到403list.txt文件
+        # 如果状态码是403，写入到403list.txt文件（固定到项目根，避免依赖当前工作目录）
         if response.status == 403:
             try:
-                with open('403list.txt', 'a+') as f:
+                with open(os.path.join(SCRIPT_PATH, '403list.txt'), 'a+', encoding='utf-8') as f:
                     f.write(response.full_path + '\n')
             except Exception:
                 pass
