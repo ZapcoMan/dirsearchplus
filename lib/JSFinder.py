@@ -512,7 +512,7 @@ def giveresult(urls, domian):
                 sss.append({"URL": url, "Code": str(status_code), "title": str(title)})
                 if status_code == 403:
                     try:
-                        with open('jsfind403list.txt', 'a+') as f:
+                        with open(os.path.join(settings.SCRIPT_PATH, 'jsfind403list.txt'), 'a+', encoding='utf-8') as f:
                             f.write(str(url) + '\n')
                     except Exception as e:
                         logger.debug(f"写入 jsfind403list.txt 失败: {e}")
@@ -539,8 +539,9 @@ def giveresult(urls, domian):
         domain1 = domain1.replace('.', '_').replace(':', '_')
         # 确保 reports 目录存在：Controller 仅在 autosave 开启时才创建该目录，
         # 若该阶段被跳过或关闭 autosave，直接写入会抛 FileNotFoundError 使 jsfind 阶段崩溃
-        os.makedirs("reports", exist_ok=True)
-        with open("reports/" + domain1 + '.csv', 'w', newline='', encoding='UTF-8') as csvf:
+        reports_dir = os.path.join(settings.SCRIPT_PATH, "reports")
+        os.makedirs(reports_dir, exist_ok=True)
+        with open(os.path.join(reports_dir, domain1 + '.csv'), 'w', newline='', encoding='UTF-8') as csvf:
             fieldnames = ['URL', 'Code', 'title']
             writer = csv.DictWriter(csvf, fieldnames=fieldnames)
             writer.writeheader()
@@ -604,9 +605,11 @@ def save_sensitive_info(sensitive_data, domain):
         safe_domain_name = domain_name.replace('.', '_').replace(':', '_')
 
         # 确保 reports 目录存在，避免因目录缺失导致保存失败
-        os.makedirs("reports", exist_ok=True)
+        reports_dir = os.path.join(settings.SCRIPT_PATH, "reports")
+        os.makedirs(reports_dir, exist_ok=True)
         # 保存敏感信息到文件
-        with open(f"reports/{safe_domain_name}_sensitive_info.txt", 'w', encoding='utf-8') as f:
+        sensitive_path = os.path.join(reports_dir, f"{safe_domain_name}_sensitive_info.txt")
+        with open(sensitive_path, 'w', encoding='utf-8') as f:
             f.write(f"敏感信息检测报告\n")
             f.write(f"目标域名: {domain}\n")
             f.write(f"检测时间: {time.strftime('%Y-%m-%d %H:%M:%S')}\n")
@@ -619,7 +622,7 @@ def save_sensitive_info(sensitive_data, domain):
                 f.write("\n")
 
         current_time = time.strftime("%H:%M:%S")
-        message = f"[{current_time}]  敏感信息已保存到 reports/{safe_domain_name}_sensitive_info.txt"
+        message = f"[{current_time}]  敏感信息已保存到 {sensitive_path}"
         output.new_line(set_color(message, fore="red"))
     except Exception as e:
         current_time = time.strftime("%H:%M:%S")
