@@ -414,9 +414,9 @@ class OptimizedQuery():
         if not self.results:
             return
 
-        os.makedirs("resources", exist_ok=True)
-        filename = os.path.join("resources", f"qc_{self.domain}.txt")
-        with open(filename, "a") as file:
+        os.makedirs(os.path.join(settings.SCRIPT_PATH, "resources"), exist_ok=True)
+        filename = os.path.join(settings.SCRIPT_PATH, "resources", f"qc_{self.domain}.txt")
+        with open(filename, "a", encoding="utf-8") as file:
             for result in self.results:
                 line = result['target'] + " " * result['remaining'] + result['info_pure']
                 if result['headers']:
