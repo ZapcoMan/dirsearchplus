@@ -16,13 +16,17 @@ from lib.utils.common import iprange, uniq
 from lib.utils.file import File, FileUtils
 
 
+BYPASS403_URL_FILE = os.path.join(SCRIPT_PATH, "resources", "bypass403_url.txt")
+
+
 def write_bypass403_url_file(url):
     """把首个目标 URL 写入 resources/bypass403_url.txt，供下游子模块读取。
 
     仅在启动初始化时调用一次，避免解析参数时反复清空/重写该文件。
+    路径基于 SCRIPT_PATH 定位，避免从其他工作目录启动时写到别处。
     """
-    os.makedirs("resources", exist_ok=True)
-    with open("resources/bypass403_url.txt", "w") as f:
+    os.makedirs(os.path.dirname(BYPASS403_URL_FILE), exist_ok=True)
+    with open(BYPASS403_URL_FILE, "w", encoding="utf-8") as f:
         f.write(url or "")
 
 
@@ -368,7 +372,10 @@ def parse_config(opt):
     opt.timeout = opt.timeout or config.safe_getfloat("connection", "timeout", 15)  # 从7.5秒增加到15秒以更好地兼容SOCKS4a
     opt.max_retries = opt.max_retries or config.safe_getint("connection", "max-retries", 1)
     opt.max_rate = opt.max_rate or config.safe_getint("connection", "max-rate")
-    opt.proxies = opt.proxies or list(config.safe_get("connection", "proxy", []))
+    proxy_config = config.safe_get("connection", "proxy") or ""
+    opt.proxies = opt.proxies or [
+        proxy.strip() for proxy in proxy_config.split(",") if proxy.strip()
+    ]
     opt.proxy_file = opt.proxy_file or config.safe_get("connection", "proxy-file")
     opt.scheme = opt.scheme or config.safe_get(
         "connection", "scheme", None, ["http", "https"]
