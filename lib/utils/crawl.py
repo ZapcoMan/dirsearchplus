@@ -1,7 +1,6 @@
 import re
 
 from bs4 import BeautifulSoup
-from functools import lru_cache
 
 from lib.core.settings import (
     CRAWL_ATTRIBUTES, CRAWL_TAGS,
@@ -47,7 +46,6 @@ class Crawler:
             return cls.text_crawl(response.url, scope, response.content)
 
     @staticmethod
-    @lru_cache(maxsize=None)
     def text_crawl(url, scope, content):
         """
         从纯文本内容中通过正则表达式提取符合作用域的路径。
@@ -68,7 +66,6 @@ class Crawler:
         return _filter(results)
 
     @staticmethod
-    @lru_cache(maxsize=None)
     def html_crawl(url, scope, content):
         """
         从HTML内容中解析出链接地址。
@@ -103,7 +100,6 @@ class Crawler:
         return _filter(results)
 
     @staticmethod
-    @lru_cache(maxsize=None)
     def robots_crawl(url, scope, content):
         """
         从robots.txt文件中提取Disallow和Allow规则中的路径。
