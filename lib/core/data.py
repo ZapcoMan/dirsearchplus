@@ -166,6 +166,6 @@ options = {
     "output_path": None,
     # 是否自动保存报告
     "autosave_report": True,
-    # 日志文件最大尺寸（单位未知，通常为字节）
-    "log_file_size": 0
+    # 日志文件最大尺寸（字节），默认 50MB，0 表示不轮转
+    "log_file_size": 50000000
 }
