@@ -7,7 +7,7 @@
 
 > **编号说明**：所有版本号以代码 `lib/core/settings.py` 的 `VERSION` 为准，并按发布顺序从当前版本依次递减 1 排布（当前 `[1.5.13]`，上一版 `[1.5.12]`，以此类推）。早期文档中的 `0.1.x`、以及 dirsearch 引擎时期的 `3.x` / `2023.x` 记录，均已统一映射到该连续序列。
 
-## [1.5.13] - 命令行选项整合
+## [1.5.13] - 命令行选项整合与稳定性修复
 
 ### 新增功能
 - 模块开关统一为布尔参数：`-b` / `-j` / `-z`（`--fingerprint`，别名 `--zwsb`）/ `-p` / `--swagger` 直接写出即启用，兼容旧式 `yes/no` 写法（不区分大小写，非法值报错）
@@ -21,6 +21,13 @@
 - 修正 `docs` 与 README 中 `-d yes` 启用子域名的错误说法（`-d` 实为 `--data` 请求数据参数）
 - 修复 `config.ini` 配置 `[connection] proxy` 时代理字符串被按字符拆分（`list()`）导致请求失效的问题
 - 修复 `resources/bypass403_url.txt` 写入与 `dir_file_path.txt` 读取依赖当前工作目录的问题，统一基于 `SCRIPT_PATH` 定位
+- 统一全部运行产物路径到项目根（`SCRIPT_PATH`）：`403list.txt`、`jsfind403list.txt`、`reports/`（JSFinder CSV 与敏感信息报告）、`resources/qc_<域名>.txt`、Swagger 的 `debug.log` 与 Excel 报表，消除从任意工作目录启动时的断链（涉及 `controller` / `JSFinder` / `pass403` / `pass403_optimized` / `qc` / `options` / `swagger`）
+- 修复 IPv6 目标不可用：`Controller.set_target` 改用 `urlparse` 的 `hostname`/`port` 解析并保留 URL 方括号写法；`common.iprange` 先判断 IPv6 再构造网络，修复 `--cidr` 解析 IPv6 CIDR 报错
+- 修复 Swagger 1.2 资源列表无法识别：`check_url_type` 将 `apis` 分支提级，含 `apis` 的 Swagger 1.2 资源列表可正确路由到 `resource_v1`
+- 修复 403 结果去重异常：`qc.py` 按 `SIZE` 数值精确匹配（避免 `SIZE: 12` 误匹配 `SIZE: 123`），按域名重置去重集合并跳过空 URL
+- 移除 `lib/utils/crawl.py` 三个无上限 `@lru_cache(maxsize=None)`，避免长扫描时缓存响应体导致内存持续增长
+- 修复日志轮转默认不生效：`log_file_size` 默认改为 `50000000`（50MB），`data.py` 与 `options.py` 读取配置的默认值同步
+- 运行产物 `lib/ehole/ehole.txt` 取消 git 跟踪并加入 `.gitignore`
 - 修正默认请求头 `accept-rncoding` 拼写为 `accept-encoding`
 - 将仅 Swagger 使用的浏览器/报表依赖（selenium、openpyxl 及 trio/websocket 等传递依赖）从 `requirements.txt` 移出，统一由 `requirements-browser.txt` 提供
 
@@ -29,7 +36,7 @@
 - 删除 `swagger.py` 中重复的 `__main__` 参数解析死代码块
 - 配置来源收敛：依赖检查段 `[options]` 并入 `config.ini`，移除废弃的 `options.ini`
 - 补齐 `lib/core/data.py` 默认配置键（模块开关 / Clash 相关），修正 `maxtime` → `max_time` 键名不一致
-- 文档同步：README/docs 中 TLS 校验默认值更正为默认开启；移除已废弃的 `PACKER_FUZZER_REF` 覆盖说明，改为固定提交锁定描述
+- 文档同步：README/docs 中 TLS 校验默认值更正为默认开启；移除已废弃的 `PACKER_FUZZER_REF` 覆盖说明，改为固定提交锁定描述；补齐 IPv6、运行产物路径约定、完整性校验、日志轮转、认证/过滤参数、字典规模与内置模块归属等说明（2026-12-19）
 
 ## [1.5.12] - 稳定性与安全加固
 
@@ -53,7 +60,7 @@
 ### 新增功能
 - 集成参数污染检测模块（HPP/HFP），用于检测 URL 参数重复 key、JSON 重复字段、表单 key 重复、数组展开解析差异及 Spring MVC 参数绑定漏洞等场景
 - 集成 SubFinder 子域名扫描模块，用于发现目标的子域名信息
-- 添加 `-d yes` 参数启用子域名扫描功能
+- 添加 `-d yes` 参数启用子域名扫描功能（历史说明有误：`-d` 实为 `--data`，并未启用子域名，见 [1.5.13] 更正）
 - 集成 SSRF 深度探测功能，自动检测服务端请求伪造漏洞
 - 集成动态 API 枚举功能，基于行为推断发现隐藏 API
 - 优化各模块间的数据传递和协调工作
@@ -62,7 +69,7 @@
 
 ### 新增功能
 - 集成 SubFinder 子域名扫描模块，用于发现目标的子域名信息
-- 添加 `-d yes` 参数启用子域名扫描功能
+- 添加 `-d yes` 参数启用子域名扫描功能（历史说明有误：`-d` 实为 `--data`，并未启用子域名，见 [1.5.13] 更正）
 - 优化各模块间的数据传递和协调工作
 
 ## [1.5.9] - by ZapcoMan
