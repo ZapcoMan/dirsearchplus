@@ -19,18 +19,23 @@
 - 修复 Clash 模式 SSL 错误提示中环境变量语义写反的问题（原提示照做会适得其反）
 - Swagger 扫描的 chromedriver 改为优先从项目根目录解析，避免在不可信工作目录中被同名文件劫持
 - 修正 `docs` 与 README 中 `-d yes` 启用子域名的错误说法（`-d` 实为 `--data` 请求数据参数）
+- 修复 `config.ini` 配置 `[connection] proxy` 时代理字符串被按字符拆分（`list()`）导致请求失效的问题
+- 修复 `resources/bypass403_url.txt` 写入与 `dir_file_path.txt` 读取依赖当前工作目录的问题，统一基于 `SCRIPT_PATH` 定位
+- 修正默认请求头 `accept-rncoding` 拼写为 `accept-encoding`
+- 将仅 Swagger 使用的浏览器/报表依赖（selenium、openpyxl 及 trio/websocket 等传递依赖）从 `requirements.txt` 移出，统一由 `requirements-browser.txt` 提供
 
 ### 改进优化
 - 主流程只解析一次命令行选项并传递给各阶段，移除各阶段重复解析及反复清空重写 `resources/bypass403_url.txt` 的副作用
 - 删除 `swagger.py` 中重复的 `__main__` 参数解析死代码块
 - 配置来源收敛：依赖检查段 `[options]` 并入 `config.ini`，移除废弃的 `options.ini`
 - 补齐 `lib/core/data.py` 默认配置键（模块开关 / Clash 相关），修正 `maxtime` → `max_time` 键名不一致
+- 文档同步：README/docs 中 TLS 校验默认值更正为默认开启；移除已废弃的 `PACKER_FUZZER_REF` 覆盖说明，改为固定提交锁定描述
 
 ## [1.5.12] - 稳定性与安全加固
 
 ### 新增功能
-- 新增运行时开关 `--debug` / `--secure` / `--insecure` 及环境变量 `DIRSEARCHPLUS_DEBUG` / `DIRSEARCHPLUS_INSECURE` / `DIRSEARCHPLUS_VERIFY_TLS`，集中控制日志与 TLS 校验（TLS 默认仍不校验）
-- 新增 `PACKER_FUZZER_REF` 以锁定 Packer-Fuzzer 克隆来源，并对运行时克隆做浅克隆 + 入口脚本完整性校验
+- 新增运行时开关 `--debug` / `--secure` / `--insecure` 及环境变量 `DIRSEARCHPLUS_DEBUG` / `DIRSEARCHPLUS_INSECURE` / `DIRSEARCHPLUS_VERIFY_TLS`，集中控制日志与 TLS 校验（该版本 TLS 默认不校验，自 1.5.13 起改为默认开启）
+- 新增 `PACKER_FUZZER_REF` 以锁定 Packer-Fuzzer 克隆来源，并对运行时克隆做浅克隆 + 入口脚本完整性校验（该环境变量覆盖能力已在 1.5.13 移除，改为锁定固定提交 SHA）
 - 新增 `requirements-browser.txt`，将浏览器/报表相关可选依赖与核心依赖分离
 - 扫描流水线阶段化容错：单个阶段异常（含 `sys.exit`）不再中断整条流水线，并输出各阶段耗时
 
