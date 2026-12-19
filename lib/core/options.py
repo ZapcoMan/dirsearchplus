@@ -412,8 +412,12 @@ def parse_config(opt):
 
     # 输出设置
     opt.output_path = config.safe_get("output", "autosave-report-folder")
+    # 配置中的相对报告目录按项目根解析，避免从其他工作目录启动时报告散落到别处
+    if opt.output_path and not os.path.isabs(opt.output_path):
+        opt.output_path = os.path.join(SCRIPT_PATH, opt.output_path)
     opt.autosave_report = config.safe_getboolean("output", "autosave-report")
-    opt.log_file_size = config.safe_getint("output", "log-file-size")
+    # 未配置时默认 50MB 上限，确保 RotatingFileHandler 真正轮转而非无限增长
+    opt.log_file_size = config.safe_getint("output", "log-file-size", 50000000)
     opt.log_file = opt.log_file or config.safe_get("output", "log-file")
     opt.output_format = opt.output_format or config.safe_get(
         "output", "report-format", "plain", OUTPUT_FORMATS
