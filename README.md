@@ -23,17 +23,18 @@ dirsearchPlus 是一个增强版的 Web 路径扫描工具，在原版 [dirsearc
 
 ### ✨ 核心特性
 
-- 🛠️ **目录扫描**：基于 dirsearch，支持线程、字典、状态码过滤、递归等
+- 🛠️ **目录扫描**：基于 dirsearch，支持线程、字典、状态码过滤、递归、IPv4/IPv6 目标与 CIDR 等
 - 🔓 **403 绕过**：头部伪造 + URL 重写，支持对单条路径单独绕过
 - 🔍 **JS 信息收集**：从 JavaScript 中提取 URL、子域名与敏感信息
 - 🧾 **指纹识别**：集成 EHole，识别目标技术框架
 - 📦 **前端打包器检测**：集成 Packer-Fuzzer（Webpack 等）
-- 🌐 **Swagger 未授权**：对发现的接口做未授权访问测试
+- 🌐 **Swagger 未授权**：对发现的接口做未授权访问测试（支持 Swagger 1.2 与 OpenAPI 2/3）
 - 🔍 **子域名爆破**：集成 SubFinder（subfinder-x）
-- ⚠️ **参数污染检测**：HPP/HFP 行为差异分析
-- 🔥 **SSRF 深度探测** & 🧠 **动态 API 枚举**（基于行为推断）
+- ⚠️ **参数污染检测**：HPP/HFP 行为差异分析（Packer-Fuzzer 内置，启用 `-p` 时随其运行）
+- 🔥 **SSRF 深度探测** & 🧠 **动态 API 枚举**（基于行为推断，Packer-Fuzzer 内置，启用 `-p` 时随其运行）
 - 🚀 **一键启用**：`-a` / `--all` 串联全部模块，单阶段异常不中断流水线
 - 🔀 **Clash 自动切换IP**：扫描中通过 Clash 外部控制器后台轮转节点，自动更换出口 IP
+- 📁 **工作目录无关**：报告与运行产物固定输出到项目目录，从任意工作目录启动均可
 
 ### 🧱 技术栈
 
@@ -71,7 +72,7 @@ pip install -r requirements.txt
 pip install -r requirements-browser.txt
 ```
 
-> **环境要求**：最低 Python 3.7（启动时校验），当前开发与测试环境为 Python 3.13。`ehole`、`subfinder-x` 以可执行文件形式随仓库提供；`Packer-Fuzzer` 在首次启用时按需克隆并锁定到固定提交。
+> **环境要求**：最低 Python 3.7（启动时校验），当前开发与测试环境为 Python 3.13。`ehole`、`subfinder-x` 等二进制随仓库提供，执行前按 [SHA256SUMS](SHA256SUMS) 校验完整性（默认失败关闭）；`Packer-Fuzzer` 在首次启用时按需克隆并锁定到固定提交，其依赖会安装到**项目根目录的 `.venv`**，启用 `-p` 前请确保该虚拟环境已存在。
 
 ### 基础使用
 
@@ -84,6 +85,10 @@ python dirsearchplus.py -u "http://www.example.com/" -b -j --subfinder
 
 # 一键启用所有模块
 python dirsearchplus.py -u "http://www.example.com/" -a
+
+# IPv6 目标与 CIDR 扫描（IPv6 URL 使用方括号写法）
+python dirsearchplus.py -u "http://[::1]:8080/"
+python dirsearchplus.py --cidr 2001:db8::/120
 ```
 
 ### 实战示例（完整流水线 + 递归 + 内容过滤）
@@ -105,9 +110,14 @@ python dirsearchplus.py -u https://target.com -a -r --deep-recursive \
 | --- | --- |
 | `--debug` 或 `DIRSEARCHPLUS_DEBUG=1` | 启用控制台调试日志（将内部 logger 输出到终端），便于定位各阶段错误 |
 | `--secure` 或 `DIRSEARCHPLUS_VERIFY_TLS=1` | 显式开启 TLS 证书校验（默认已开启；对全部扫描请求生效：主扫描引擎、403 绕过、Swagger 等统一跟随） |
-| `--insecure` 或 `DIRSEARCHPLUS_INSECURE=1` | 显式关闭 TLS 证书校验（测试自签名/异常证书站点时使用）；与 `--secure` 互斥，同时传入会报错 |
+| `--insecure` 或 `DIRSEARCHPLUS_INSECURE=1` | 显式关闭 TLS 证书校验（测试自签名/异常证书站点时使用；`DIRSEARCHPLUS_VERIFY_TLS=0` 等价）；与 `--secure` 互斥，同时传入会报错 |
+| `DIRSEARCHPLUS_ALLOW_UNVERIFIED_BINARIES=1` | 显式允许放行未通过 `SHA256SUMS` 校验的二进制（默认失败关闭，仅排障/可信环境临时使用，不建议长期开启） |
 
 > **TLS 校验默认开启**。仅在测试自签名/异常证书站点时按需使用 `--insecure`（或 `DIRSEARCHPLUS_INSECURE=1`）临时关闭校验。
+>
+> **运行日志**：使用 `--log <路径>` 开启日志文件；日志默认按 50MB 轮转（可由 `config.ini` 的 `[output] log-file-size` 覆盖，单位为字节；显式设为 `0` 时不轮转）。
+>
+> **运行产物路径**：`reports/`、`resources/bypass403_url.txt`、`403list.txt`、`jsfind403list.txt`、`dir_file_path.txt`、`lib/ehole/ehole.txt`、`debug.log` 等产物均按项目根目录解析，无论从哪个工作目录启动都会写入项目内。完整清单见 [docs/modules.md · 运行产物与路径约定](docs/modules.md#运行产物与路径约定)。
 
 ```bash
 # 调试模式 + TLS 校验（默认开启，--secure 用于显式声明）
@@ -186,10 +196,12 @@ $env:DIRSEARCHPLUS_CLASH_SECRET="你的密钥"; python dirsearchplus.py -u "http
 | Packer-Fuzzer | `-p` / `--packer-fuzzer` | 前端打包器检测与模糊测试 |
 | Swagger 扫描 | `--swagger` | Swagger 接口未授权访问测试 |
 | 子域名爆破 | `--subfinder` | 使用 SubFinder 爆破子域名 |
-| 参数污染 / SSRF / 动态 API | 随流水线自动 | 深度漏洞探测 |
+| 参数污染 / SSRF / 动态 API | 随 `-p`（Packer-Fuzzer 内置） | HPP/HFP、SSRF 与行为推断 API 枚举 |
 | 全模块启动 | `-a` / `--all` | 一键启用上述所有模块 |
 
 > 自 v1.5.13 起模块开关均为布尔参数（写出即启用），旧式 `-b yes` 写法仍兼容。注意 `-d` 是 dirsearch 的请求数据参数，与子域名无关，子域名请用 `--subfinder`。
+>
+> `-u` 与 `--cidr` 均支持 IPv4/IPv6（IPv6 URL 需写成 `http://[::1]:8080/`）。
 
 👉 每个模块的详细用法、单路径绕过、注意事项见：**[docs/modules.md](docs/modules.md)**
 👉 框架专用字典、API 响应过滤与认证策略见：**[docs/api-scanning.md](docs/api-scanning.md)**
@@ -205,17 +217,19 @@ dirsearchplus/
 ├── requirements.txt            # 核心依赖
 ├── requirements-browser.txt    # 可选浏览器/报表依赖（Swagger）
 ├── db/                         # 字典、黑/白名单
-│   ├── api-endpoints.txt / spring-boot-*.txt / ruoyi-endpoints.txt
-│   ├── simple_dicc.txt / dicc.txt
+│   ├── api-endpoints.txt / spring-boot-*.txt / ruoyi-endpoints.txt / grafana.txt
+│   ├── simple_dicc.txt / dicc.txt / user-agents.txt
 │   └── *_blacklist.txt / sensitive_whitelist.txt
-├── resources/                  # 403 绕过 URL、敏感词白名单
+├── resources/                  # 敏感词白名单（静态）与 bypass403_url.txt（运行时生成，已忽略）
+├── reports/                    # 扫描报告输出目录（运行时生成，已忽略）
 ├── docs/                       # 详细文档（本目录）
 │   ├── README.md / modules.md / api-scanning.md / changelog.md
 ├── script/                     # 辅助脚本
 │   ├── single_403pass.py       # 单路径 403 绕过
 │   ├── clash_proxy_rotator.py  # Clash 节点自动轮转（Clash 模式依赖库）
-│   └── swagger.py              # Swagger 扫描
-├── tests/                      # 单元测试（utils / parse / connection / reports）
+│   ├── swagger.py              # Swagger 扫描
+│   └── test_*.py / local_test_site.py  # 手动冒烟与本地测试站点脚本
+├── tests/                      # 单元测试（utils / parse / connection / reports / core / controller / subfinderX）
 └── lib/                        # 核心库
     ├── core/                   # 设置、选项、日志、敏感信息正则
     ├── controller/             # 扫描调度与报告写入
@@ -235,14 +249,17 @@ dirsearchplus/
 
 ## 🧪 测试说明
 
-`tests/` 目录覆盖 dirsearch 核心的纯函数模块，便于二次改动后回归：
+`tests/` 目录覆盖核心与增强模块的可测试逻辑（当前共 50 个用例），便于二次改动后回归：
 
 | 目录 | 覆盖内容 |
 |------|----------|
-| `tests/utils/` | common、crawl、diff、mimetype、random、schemedet |
+| `tests/utils/` | common、crawl、diff、integrity、mimetype、random、schemedet |
 | `tests/parse/` | URL 解析、请求头解析 |
-| `tests/connection/` | DNS 解析 |
+| `tests/connection/` | DNS 解析、Requester、Response |
 | `tests/reports/` | 报告生成 |
+| `tests/core/` | Fuzzer、TLS 默认值 |
+| `tests/controller/` | Controller |
+| `tests/subfinderX/` | SubFinder |
 
 **运行：**
 
@@ -252,7 +269,12 @@ pytest tests/                 # 运行全部单元测试
 pytest tests/utils -v         # 运行指定目录
 ```
 
-> `script/` 下另有若干手动验证脚本（`test_subfinder.py`、`test_sensitive_info.py`、`test_packer_import.py` 等），用于对特定外部模块做冒烟测试。
+```powershell
+# 使用项目虚拟环境（Windows）
+.venv\Scripts\python.exe -m pytest tests/
+```
+
+> `script/` 下另有若干手动验证脚本（`local_test_site.py`、`test_subfinder.py`、`test_sensitive_filter.py`、`test_sensitive_info.py`、`test_packer_import.py`、`test_env.py` 等），用于对特定外部模块做冒烟测试或启动本地测试站点。
 
 ---
 
@@ -299,5 +321,5 @@ pytest tests/utils -v         # 运行指定目录
 </a>
 
 ---
-*最后更新时间：2026-12-18*
-*最近变更：命令行选项整合与 TLS 开关修复（[1.5.13]，详见 [docs/changelog.md](docs/changelog.md)）*
+*最后更新时间：2026-12-19*
+*最近变更：IPv6 目标与 CIDR 支持、Swagger 1.2 识别、运行产物路径统一、403 去重与日志轮转修复（[1.5.13]，详见 [docs/changelog.md](docs/changelog.md)）*
