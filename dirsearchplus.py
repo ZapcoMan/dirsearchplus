@@ -277,9 +277,10 @@ def swagger_scan():
     # 查找所有可能的 swagger 相关路径
     swagger_paths = []
     try:
-        # 从扫描结果中读取所有找到的路径
-        if os.path.exists('dir_file_path.txt'):
-            with open('dir_file_path.txt', 'r') as f:
+        # 从扫描结果中读取所有找到的路径（基于项目根定位，避免依赖启动工作目录）
+        dir_file_path = os.path.join(SCRIPT_PATH, 'dir_file_path.txt')
+        if os.path.exists(dir_file_path):
+            with open(dir_file_path, 'r', encoding='utf-8') as f:
                 report_path = f.read().strip()
 
             # 尝试读取报告文件中的路径
