@@ -190,3 +190,4 @@ reports/*.log
 /dada.sql
 /resources/bypass403_url.txt
 lib/Packer-Fuzzer/.installed
+lib/ehole/ehole.txt
