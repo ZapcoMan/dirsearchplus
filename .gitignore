@@ -181,3 +181,12 @@ reports/*.log
 
 /lib/subfinderX/output/testphp.vulnweb.com.txt
 /.codebuddy/*/*.md
+
+# Runtime artifacts (generated during scans)
+/403list.txt
+/jsfind403list.txt
+/dir_file_path.txt
+/output.txt
+/dada.sql
+/resources/bypass403_url.txt
+lib/Packer-Fuzzer/.installed
