@@ -21,6 +21,7 @@ pyspnego>=0.10,<1
 requests>=2.31,<3
 requests-file>=1.5,<3
 requests_ntlm>=1.1,<2
+soupsieve>=2.5,<3
 sspilib>=0.1,<1
 tldextract>=5.1,<6
 typing_extensions>=4.10,<5
