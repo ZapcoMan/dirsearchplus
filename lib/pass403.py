@@ -219,9 +219,9 @@ class Query():
         self.dir = dir  # call pathrepo by this
         self.dirObject = dirObject
         self.domain = tldextract.extract(self.url).domain
-        # 结果文件统一写入 resources/ 并加 qc_ 前缀，避免在当前工作目录散落
+        # 结果文件统一写入项目根 resources/ 并加 qc_ 前缀，避免在当前工作目录散落
         # 同名文件（域名可能与用户文件同名而被误删）
-        self.result_file = os.path.join("resources", f"qc_{self.domain}.txt")
+        self.result_file = os.path.join(settings.SCRIPT_PATH, "resources", f"qc_{self.domain}.txt")
         # 使用会话对象以复用连接
         self.session = session or requests.Session()
         self.timeout = timeout  # 设置超时时间
@@ -259,8 +259,8 @@ class Query():
         Args:
             array (list): 待保存的结果列表。
         """
-        os.makedirs("resources", exist_ok=True)
-        with open(self.result_file, "a") as file:
+        os.makedirs(os.path.dirname(self.result_file), exist_ok=True)
+        with open(self.result_file, "a", encoding="utf-8") as file:
             for line in array:
                 file.write(line + "\n")
 
