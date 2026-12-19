@@ -71,7 +71,7 @@ pip install -r requirements.txt
 pip install -r requirements-browser.txt
 ```
 
-> **环境要求**：最低 Python 3.7（启动时校验），当前开发与测试环境为 Python 3.13。`ehole`、`subfinder-x` 以可执行文件形式随仓库提供；`Packer-Fuzzer` 在首次启用时按需浅克隆。
+> **环境要求**：最低 Python 3.7（启动时校验），当前开发与测试环境为 Python 3.13。`ehole`、`subfinder-x` 以可执行文件形式随仓库提供；`Packer-Fuzzer` 在首次启用时按需克隆并锁定到固定提交。
 
 ### 基础使用
 
@@ -99,25 +99,19 @@ python dirsearchplus.py -u https://target.com -a -r --deep-recursive \
 
 ## ⚙️ 运行开关与安全选项
 
-在 dirsearch 原有参数之外，本工具额外提供运行时开关，用于日志、TLS 校验和外部依赖来源控制。这些开关已并入统一的命令行解析（可通过 `--help` 查看），与其他参数一同解析；也可通过环境变量设置。
+在 dirsearch 原有参数之外，本工具额外提供运行时开关，用于日志与 TLS 校验控制。这些开关已并入统一的命令行解析（可通过 `--help` 查看），与其他参数一同解析；也可通过环境变量设置。
 
 | 开关 / 环境变量 | 说明 |
 | --- | --- |
 | `--debug` 或 `DIRSEARCHPLUS_DEBUG=1` | 启用控制台调试日志（将内部 logger 输出到终端），便于定位各阶段错误 |
-| `--secure` 或 `DIRSEARCHPLUS_VERIFY_TLS=1` | 开启 TLS 证书校验，对全部扫描请求生效（主扫描引擎、403 绕过、Swagger 等统一跟随） |
-| `--insecure` 或 `DIRSEARCHPLUS_INSECURE=1` | 显式关闭 TLS 证书校验（即扫描器默认行为，便于测试自签名/异常证书站点）；与 `--secure` 互斥，同时传入会报错 |
-| `PACKER_FUZZER_REF` | 覆盖 Packer-Fuzzer 克隆引用（标签/分支名或提交 SHA）。**默认已锁定稳定 tag `v2.0.1`**，不跟踪上游默认分支；仅在需要切换版本时设置 |
+| `--secure` 或 `DIRSEARCHPLUS_VERIFY_TLS=1` | 显式开启 TLS 证书校验（默认已开启；对全部扫描请求生效：主扫描引擎、403 绕过、Swagger 等统一跟随） |
+| `--insecure` 或 `DIRSEARCHPLUS_INSECURE=1` | 显式关闭 TLS 证书校验（测试自签名/异常证书站点时使用）；与 `--secure` 互斥，同时传入会报错 |
 
-> **TLS 校验默认关闭**（便于安全测试场景）。若你的测试不需要绕过证书，推荐加上 `--secure` 提升安全性。
+> **TLS 校验默认开启**。仅在测试自签名/异常证书站点时按需使用 `--insecure`（或 `DIRSEARCHPLUS_INSECURE=1`）临时关闭校验。
 
 ```bash
-# 调试模式 + 强制 TLS 校验
+# 调试模式 + TLS 校验（默认开启，--secure 用于显式声明）
 python dirsearchplus.py -u "https://www.example.com/" -a --debug --secure
-```
-
-```powershell
-# 切换 Packer-Fuzzer 到指定版本后再启用该模块（默认已锁定 v2.0.1，无需设置）
-$env:PACKER_FUZZER_REF="v1.4.8"; python dirsearchplus.py -u "https://www.example.com/" -p
 ```
 
 ---
@@ -176,8 +170,8 @@ $env:DIRSEARCHPLUS_CLASH_SECRET="你的密钥"; python dirsearchplus.py -u "http
 
 ### 📦 依赖说明
 
-- `requirements.txt`：核心运行依赖（完整清单，直接 `pip install -r requirements.txt`）。
-- `requirements-browser.txt`：可选的浏览器 / 报表依赖（Selenium、openpyxl 及其 trio/websocket 依赖栈），主要供 **Swagger 扫描** 使用。未启用 Swagger 可不安装；缺依赖时 Swagger 阶段会自动优雅跳过，不影响整条流水线。
+- `requirements.txt`：核心运行依赖（直接 `pip install -r requirements.txt`；不含仅 Swagger 使用的浏览器/报表依赖）。
+- `requirements-browser.txt`：可选的浏览器 / 报表依赖（Selenium、openpyxl 及 trio / trio-websocket / wsproto / websocket-client / h11 等传递依赖），主要供 **Swagger 扫描** 使用。未启用 Swagger 可不安装；缺依赖时 Swagger 阶段会自动优雅跳过，不影响整条流水线。
 
 ---
 
