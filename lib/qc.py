@@ -4,13 +4,14 @@ import tldextract
 from colorama import init, Fore, Style
 
 from lib.core.logger import logger
+from lib.core.settings import SCRIPT_PATH
 
 init()
 
 # 403 结果文件的固定目录与命名约定（由 pass403.py / pass403_optimized.py 写入）：
 # resources/qc_<域名>.txt，配合下方合法性校验，确保读取与删除的目标只可能是
 # 本工具自己生成的文件，不会误删用户在当前目录的同名文件
-QC_RESULT_DIR = "resources"
+QC_RESULT_DIR = os.path.join(SCRIPT_PATH, "resources")
 
 
 def _qc_result_path(domain):
@@ -21,7 +22,7 @@ def _qc_result_path(domain):
         domain (str): 从 URL 中提取的域名。
 
     Returns:
-        str: 结果文件路径（resources/qc_<域名>.txt）。
+        str: 结果文件路径（<项目根>/resources/qc_<域名>.txt）。
 
     Raises:
         ValueError: 域名包含非法字符时抛出，防止路径穿越或误操作。
@@ -31,6 +32,7 @@ def _qc_result_path(domain):
     if not re.fullmatch(r"[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*", domain or ""):
         raise ValueError(f"非法域名，跳过其结果文件处理: {domain!r}")
     return os.path.join(QC_RESULT_DIR, f"qc_{domain}.txt")
+
 
 def pass403_qc():
     """
@@ -46,51 +48,53 @@ def pass403_qc():
 
     返回值: 无
     """
-    urls=[]
-    # 每次调用重置，避免模块级全局在多次扫描间累积导致去重错误
-    re_lists=[]
     try:
-        print(Fore.GREEN + Style.BRIGHT +'\nRemove invalid results with the same page length'+Style.RESET_ALL)
-        # 读取主URL文件内容
-        with open('resources/bypass403_url.txt') as f:
+        print(Fore.GREEN + Style.BRIGHT + '\nRemove invalid results with the same page length' + Style.RESET_ALL)
+        # 读取主URL文件内容（固定到项目根，避免依赖当前工作目录）
+        bypass403_file = os.path.join(SCRIPT_PATH, "resources", "bypass403_url.txt")
+        with open(bypass403_file, encoding="utf-8") as f:
             url = f.read()
-        urls.append(url)
+        urls = [url]
 
         # 读取JS发现的URL列表
-        with open('jsfind403list.txt') as js_f:
-            js_url=js_f.readlines()
+        js_find_file = os.path.join(SCRIPT_PATH, "jsfind403list.txt")
+        with open(js_find_file, encoding="utf-8") as js_f:
+            js_url = js_f.readlines()
         for js_i in js_url:
-            js_i=js_i.replace('\n','').replace('\r','')
+            js_i = js_i.replace('\n', '').replace('\r', '')
             urls.append(js_i)
+
+        size_re = re.compile(r"SIZE:\s*(\d+)")
 
         # 遍历所有URL进行处理
         for url1 in urls:
+            url1 = url1.strip()
+            if not url1:
+                continue
             file_domain = tldextract.extract(url1).domain
             # 读取对应域名的结果文件（仅限 resources/qc_<域名>.txt，非法域名校验不通过则跳过）
             qc_file = _qc_result_path(file_domain)
-            with open(qc_file) as f:
+            with open(qc_file, encoding="utf-8") as f:
                 f1 = f.readlines()
 
-            # 提取每行中的SIZE信息用于去重
+            # 每次处理新域名时重置去重集合，避免上一个域名的 SIZE 影响当前域名
+            re_lists = []
+            # 提取每行中的 SIZE 数值用于去重（按数值精确匹配，避免 "SIZE: 12" 误匹配 "SIZE: 123"）
             for i in f1:
-                i = i.replace('\n', '').replace('\r', '')
-                if 'Header= {' in i:
-                    re_i = re.findall('SIZE: (.*?)---Header=', i)
-                    re_str = "".join(re_i)
-                if 'Header= {' not in i:
-                    re_str = i[i.rfind('SIZE: '):]
-                if re_str != '':
-                    re_lists.append(re_str)
-            list2 = list(set(re_lists))
+                match = size_re.search(i)
+                if match:
+                    re_lists.append(int(match.group(1)))
+            list2 = sorted(set(re_lists))
 
             # 根据去重后的SIZE值筛选并输出有效结果
-            for ii in list2:
+            for size in list2:
                 for p in f1:
                     p = p.replace('\n', '')
-                    if ii in p:
+                    match = size_re.search(p)
+                    if match and int(match.group(1)) == size:
                         if "---Header= {" in p:
                             p = p.replace('---', '\n')
-                            p = p+'\n'
+                            p = p + '\n'
                         if "STATUS: 403" in p:
                             pass
                         elif "STATUS: 404" in p:
@@ -102,4 +106,3 @@ def pass403_qc():
             os.remove(qc_file)
     except Exception as e:
         logger.debug(f"403结果去重处理失败: {e}")
-
