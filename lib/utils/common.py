@@ -161,9 +161,7 @@ def iprange(subnet):
     返回:
         list: 包含所有IP地址的字符串列表。
     """
-    network = IPv4Network(subnet)
-    if is_ipv6(subnet):
-        network = IPv6Network(subnet)
+    network = IPv6Network(subnet) if is_ipv6(subnet) else IPv4Network(subnet)
 
     return [str(ip) for ip in network]
 
