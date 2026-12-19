@@ -242,7 +242,7 @@ dirsearchplus/
     ├── Packer-Fuzzer/          # 前端打包器检测
     ├── JSFinder.py             # JS 信息收集
     ├── pass403.py / pass403_optimized.py   # 403 绕过
-    └── qc.py                   # 参数污染检测
+    └── qc.py                   # 403 绕过结果去重（质量检查）
 ```
 
 ---
