@@ -29,7 +29,11 @@ except ImportError:
 
 
 logger.remove(); logger.add(sys.stderr, level="INFO")
-logger.add("../debug.log", level="DEBUG", format="{time:YYYY-MM-DD HH:mm:ss} | {level: <8} | {message}")
+
+# 本脚本所在目录的上一级即项目根目录，chromedriver 与日志/报告统一从项目根解析，
+# 避免在不可信工作目录中被同名文件劫持或把产物写到别处
+_SCRIPT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+logger.add(os.path.join(_SCRIPT_ROOT, "debug.log"), level="DEBUG", format="{time:YYYY-MM-DD HH:mm:ss} | {level: <8} | {message}")
 proxies = {'https': 'http://127.0.0.1:7890', 'http': 'http://127.0.0.1:7890'}
 SET_PROXY = False
 
@@ -49,9 +53,6 @@ except ImportError:
 
 if not verify_tls():
     urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
-
-# 本脚本所在目录的上一级即项目根目录，chromedriver 优先从项目根解析，避免在不可信工作目录中被同名文件劫持
-_SCRIPT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 header_agents = [
     'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
@@ -416,9 +417,11 @@ def check_url_type(url, custom_headers):
     try: data = res.json()
     except (json.JSONDecodeError, AttributeError): pass
     if isinstance(data, dict):
-        if 'openapi' in data or 'swagger' in data:
-            if 'paths' in data: return "api_docs_v2_v3", data
-            elif 'apis' in data: return "resource_v1", data
+        if 'paths' in data and ('openapi' in data or 'swagger' in data):
+            return "api_docs_v2_v3", data
+        elif 'apis' in data:
+            # Swagger 1.2 资源列表只有 swaggerVersion，没有 swagger 键，需单独识别
+            return "resource_v1", data
     elif isinstance(data, list) and data and ('location' in data[0] or 'url' in data[0]): return "resource_v2", data
     if '<html' in text.lower():
         url_path = urlparse(url).path
@@ -520,7 +523,9 @@ def save_workbook(base_name="ScanReport"):
         logger.info("正在进行最后的格式美化，请稍候...")
         auto_adjust_column_width(ws_all_apis); auto_adjust_column_width(ws_called_apis); auto_adjust_column_width(ws_filtered_apis)
         now_time = datetime.now(); filename_time = now_time.strftime("%Y%m%d%H%M")
-        output_filename = f'{filename_time}_{base_name}.xlsx'
+        reports_dir = os.path.join(_SCRIPT_ROOT, "reports")
+        os.makedirs(reports_dir, exist_ok=True)
+        output_filename = os.path.join(reports_dir, f'{filename_time}_{base_name}.xlsx')
         workbook.save(output_filename)
         logger.success(f"所有任务完成. 报告已保存至 {output_filename}")
         return output_filename
